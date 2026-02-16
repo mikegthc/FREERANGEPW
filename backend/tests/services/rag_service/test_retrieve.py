@@ -56,9 +56,7 @@ class TestResolveKbToUse:
     ) -> None:
         """Test resolve_kb_to_use returns None when no KBs are available."""
         paginator = MagicMock()
-        paginator.paginate = MagicMock(
-            return_value=MockPaginator([make_kb_list_response([])])
-        )
+        paginator.paginate = MagicMock(return_value=MockPaginator([make_kb_list_response([])]))
         mock_bedrock_agent_client.get_paginator = MagicMock(return_value=paginator)
 
         with (
@@ -241,9 +239,7 @@ class TestRetrieve:
         """Test retrieve returns empty list when all subqueries fail."""
         await rag_service._kb_registry.refresh()
 
-        mock_bedrock_runtime_client.retrieve = AsyncMock(
-            side_effect=Exception("All queries fail")
-        )
+        mock_bedrock_runtime_client.retrieve = AsyncMock(side_effect=Exception("All queries fail"))
 
         mock_ai_service = MagicMock()
         mock_response = MagicMock()

@@ -98,9 +98,7 @@ class TestGetAnalysisUpdatedAt:
     def test_returns_epoch_when_updated_at_missing_from_progress(self) -> None:
         """Returns epoch when processing_progress lacks updated_at key."""
         mock_document = MagicMock()
-        mock_document.analysis_metadata = {
-            "processing_progress": {"status": "processing"}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"status": "processing"}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery._get_analysis_updated_at()
@@ -110,9 +108,7 @@ class TestGetAnalysisUpdatedAt:
     def test_returns_epoch_when_updated_at_is_none(self) -> None:
         """Returns epoch when updated_at value is explicitly None."""
         mock_document = MagicMock()
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": None}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": None}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery._get_analysis_updated_at()
@@ -124,9 +120,7 @@ class TestGetAnalysisUpdatedAt:
         # Unix timestamp for 2024-06-15 10:30:00 UTC
         timestamp = 1718444200.0
         mock_document = MagicMock()
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": str(timestamp)}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": str(timestamp)}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery._get_analysis_updated_at()
@@ -137,9 +131,7 @@ class TestGetAnalysisUpdatedAt:
         """Parses numeric Unix timestamp (float) and returns UTC datetime."""
         timestamp = 1718444200.0
         mock_document = MagicMock()
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": timestamp}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": timestamp}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery._get_analysis_updated_at()
@@ -149,9 +141,7 @@ class TestGetAnalysisUpdatedAt:
     def test_returns_epoch_when_timestamp_is_invalid_string(self) -> None:
         """Returns epoch when updated_at cannot be parsed as float."""
         mock_document = MagicMock()
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": "not-a-number"}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": "not-a-number"}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery._get_analysis_updated_at()
@@ -161,9 +151,7 @@ class TestGetAnalysisUpdatedAt:
     def test_returns_epoch_when_timestamp_is_non_numeric_type(self) -> None:
         """Returns epoch when updated_at is a non-convertible type."""
         mock_document = MagicMock()
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": ["list", "value"]}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": ["list", "value"]}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery._get_analysis_updated_at()
@@ -204,18 +192,14 @@ class TestIsStale:
             "running",
         ],
     )
-    def test_returns_true_when_in_progress_and_both_timestamps_stale(
-        self, status: str
-    ) -> None:
+    def test_returns_true_when_in_progress_and_both_timestamps_stale(self, status: str) -> None:
         """Returns True when in progress and both timestamps exceed threshold."""
         # Both timestamps are more than 1 hour old
         stale_time = datetime.now(UTC) - timedelta(hours=2)
 
         mock_document = MagicMock()
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery.is_stale(current_status=status)
@@ -229,9 +213,7 @@ class TestIsStale:
 
         mock_document = MagicMock()
         mock_document.updated_at = recent_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery.is_stale(current_status="processing")
@@ -245,9 +227,7 @@ class TestIsStale:
 
         mock_document = MagicMock()
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": recent_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": recent_time.timestamp()}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery.is_stale(current_status="processing")
@@ -260,9 +240,7 @@ class TestIsStale:
 
         mock_document = MagicMock()
         mock_document.updated_at = recent_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": recent_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": recent_time.timestamp()}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery.is_stale(current_status="in_progress")
@@ -277,9 +255,7 @@ class TestIsStale:
 
         mock_document = MagicMock()
         mock_document.updated_at = threshold_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": threshold_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": threshold_time.timestamp()}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery.is_stale(current_status="processing")
@@ -294,9 +270,7 @@ class TestIsStale:
 
         mock_document = MagicMock()
         mock_document.updated_at = past_threshold_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": past_threshold_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": past_threshold_time.timestamp()}}
 
         recovery = StaleJobRecovery(document=mock_document)
         result = recovery.is_stale(current_status="processing")
@@ -316,9 +290,7 @@ class TestRetriggerIfStale:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = recent_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": recent_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": recent_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
@@ -343,9 +315,7 @@ class TestRetriggerIfStale:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
@@ -369,18 +339,14 @@ class TestRetriggerIfStale:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
 
         recovery = StaleJobRecovery(document=mock_document)
 
-        with patch(
-            "src.app.api.v1.seo.brief.process_brief", new_callable=AsyncMock
-        ) as mock_process:
+        with patch("src.app.api.v1.seo.brief.process_brief", new_callable=AsyncMock) as mock_process:
             result = await recovery.retrigger_if_stale(
                 current_status="processing",
                 request=mock_request,
@@ -403,18 +369,14 @@ class TestRetriggerIfStale:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
 
         recovery = StaleJobRecovery(document=mock_document)
 
-        with patch(
-            "src.app.api.v1.seo.brief.process_brief", new_callable=AsyncMock
-        ) as mock_process:
+        with patch("src.app.api.v1.seo.brief.process_brief", new_callable=AsyncMock) as mock_process:
             mock_process.side_effect = RuntimeError("Processing failed")
 
             result = await recovery.retrigger_if_stale(
@@ -441,18 +403,14 @@ class TestRetriggerIfStale:
         mock_document = MagicMock()
         mock_document.id = 99
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
 
         recovery = StaleJobRecovery(document=mock_document)
 
-        with patch(
-            "src.app.api.v1.seo.brief.process_brief", new_callable=AsyncMock
-        ) as mock_process:
+        with patch("src.app.api.v1.seo.brief.process_brief", new_callable=AsyncMock) as mock_process:
             result = await recovery.retrigger_if_stale(
                 current_status=status,
                 request=mock_request,
@@ -474,9 +432,7 @@ class TestCheckAndRecoverStaleJob:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
@@ -509,9 +465,7 @@ class TestCheckAndRecoverStaleJob:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = recent_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": recent_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": recent_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
@@ -534,9 +488,7 @@ class TestCheckAndRecoverStaleJob:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
@@ -558,9 +510,7 @@ class TestCheckAndRecoverStaleJob:
         mock_document = MagicMock()
         mock_document.id = 42
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()
@@ -589,18 +539,14 @@ class TestCheckAndRecoverStaleJob:
             "running",
         ],
     )
-    async def test_triggers_recovery_for_all_in_progress_statuses(
-        self, status: str
-    ) -> None:
+    async def test_triggers_recovery_for_all_in_progress_statuses(self, status: str) -> None:
         """Triggers recovery for all IN_PROGRESS_STATUSES values."""
         stale_time = datetime.now(UTC) - timedelta(hours=2)
 
         mock_document = MagicMock()
         mock_document.id = 99
         mock_document.updated_at = stale_time
-        mock_document.analysis_metadata = {
-            "processing_progress": {"updated_at": stale_time.timestamp()}
-        }
+        mock_document.analysis_metadata = {"processing_progress": {"updated_at": stale_time.timestamp()}}
 
         mock_request = MagicMock()
         mock_db = AsyncMock()

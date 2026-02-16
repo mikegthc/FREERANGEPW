@@ -13,6 +13,7 @@ from src.app.models.seo import (
     CompetitorAnalysis,
     ContentOptimization,
     Document,
+    DocumentRelation,
     DocumentResource,
     EditablePageContent,
     Keyword,
@@ -64,6 +65,17 @@ class DocumentFactory(BaseDocumentFactory):
 
     class Meta:
         model = Document
+
+
+class DocumentRelationFactory(BaseFactory):
+    """Factory for creating DocumentRelation instances."""
+
+    class Meta:
+        model = DocumentRelation
+
+    source_document = factory.SubFactory(DocumentFactory)
+    target_document = factory.SubFactory(DocumentFactory)
+    relation_type = DocumentType.BRIEF
 
 
 class BriefFactory(BaseDocumentFactory):
@@ -131,7 +143,9 @@ class KeywordFactory(BaseFactory):
     volume = factory.LazyFunction(lambda: fake.random_int(min=100, max=10000))
     kd = factory.LazyFunction(lambda: fake.random_int(min=1, max=100))
     score = factory.LazyFunction(lambda: fake.pyfloat(min_value=0, max_value=100, right_digits=2))
-    intent = factory.LazyFunction(lambda: fake.random_element(["informational", "transactional", "navigational", "commercial"]))
+    intent = factory.LazyFunction(
+        lambda: fake.random_element(["informational", "transactional", "navigational", "commercial"])
+    )
     suggested = False
     ai_suggested = False
 
@@ -151,7 +165,9 @@ class BriefKeywordFactory(BaseFactory):
     opportunity_score = factory.LazyFunction(lambda: fake.pyfloat(min_value=0, max_value=100, right_digits=2))
     strategic_fit_score = factory.LazyFunction(lambda: fake.pyfloat(min_value=0, max_value=100, right_digits=2))
     cosine_similarity = factory.LazyFunction(lambda: fake.pyfloat(min_value=0, max_value=1, right_digits=4))
-    intent = factory.LazyFunction(lambda: fake.random_element(["informational", "transactional", "navigational", "commercial"]))
+    intent = factory.LazyFunction(
+        lambda: fake.random_element(["informational", "transactional", "navigational", "commercial"])
+    )
     suggested = False
     ai_suggested = False
     competitor_usage: dict | None = None
@@ -167,7 +183,9 @@ class BriefSectionFactory(BaseFactory):
         model = BriefSection
 
     document = factory.SubFactory(BriefFactory)
-    name = factory.LazyFunction(lambda: fake.random_element(["overview", "performance", "keywords", "competitors", "recommendations"]))
+    name = factory.LazyFunction(
+        lambda: fake.random_element(["overview", "performance", "keywords", "competitors", "recommendations"])
+    )
     content = factory.LazyFunction(lambda: fake.paragraph(nb_sentences=5))
     display = True
     template = factory.SubFactory("tests.factories.seo.SectionTemplateFactory")
@@ -186,15 +204,18 @@ class PageSnapshotFactory(BaseFactory):
     content_hash = factory.LazyFunction(fake.sha256)
     raw_html = factory.LazyFunction(lambda: f"<html><body>{fake.paragraph()}</body></html>")
     cleaned_html = factory.LazyFunction(lambda: f"<body>{fake.paragraph()}</body>")
-    page_metadata = factory.LazyFunction(lambda: {
-        "title": fake.sentence(nb_words=6),
-        "description": fake.paragraph(nb_sentences=2),
-        "canonical": fake.url(),
-    })
+    page_metadata = factory.LazyFunction(
+        lambda: {
+            "title": fake.sentence(nb_words=6),
+            "description": fake.paragraph(nb_sentences=2),
+            "canonical": fake.url(),
+        }
+    )
     scraped_at = factory.LazyFunction(lambda: datetime.now(UTC))
     status = "completed"
     markdown_content = factory.LazyFunction(lambda: f"# {fake.sentence()}\n\n{fake.paragraph()}")
-    content_analysis = factory.LazyFunction(lambda: {
+    content_analysis = factory.LazyFunction(
+        lambda: {
             "version": "1.0",
             "analyzed_at": None,
             "structured_data": {
@@ -289,13 +310,9 @@ class PerformanceMetricsFactory(BaseFactory):
     metrics = factory.LazyFunction(
         lambda: {
             "organic_traffic": fake.random_int(min=100, max=10000),
-            "bounce_rate": float(
-                fake.pyfloat(min_value=20, max_value=80, right_digits=2)
-            ),
+            "bounce_rate": float(fake.pyfloat(min_value=20, max_value=80, right_digits=2)),
             "avg_time_on_page": fake.random_int(min=30, max=300),
-            "conversion_rate": float(
-                fake.pyfloat(min_value=0.5, max_value=10, right_digits=2)
-            ),
+            "conversion_rate": float(fake.pyfloat(min_value=0.5, max_value=10, right_digits=2)),
             "page_speed_score": fake.random_int(min=50, max=100),
         }
     )
@@ -323,10 +340,12 @@ class DocumentResourceFactory(BaseFactory):
 
     document = factory.SubFactory(DocumentFactory)
     resource_type = factory.LazyFunction(lambda: fake.random_element(["image", "link", "file", "reference"]))
-    content = factory.LazyFunction(lambda: {
-        "url": fake.url(),
-        "title": fake.sentence(nb_words=4),
-    })
+    content = factory.LazyFunction(
+        lambda: {
+            "url": fake.url(),
+            "title": fake.sentence(nb_words=4),
+        }
+    )
 
 
 class PageContentFactory(BaseFactory):

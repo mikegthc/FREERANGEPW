@@ -68,9 +68,7 @@ class TestSerpApiRequest:
             ("ES", "google.es"),
         ],
     )
-    def test_get_google_domain_returns_correct_domains(
-        self, country_code: str, expected_domain: str
-    ) -> None:
+    def test_get_google_domain_returns_correct_domains(self, country_code: str, expected_domain: str) -> None:
         """Test that get_google_domain returns correct domain for country code."""
         result = SerpApiRequest.get_google_domain(country_code)
 
@@ -95,9 +93,7 @@ class TestSerpApiRequest:
             ("XX", "Germany"),  # Unknown defaults to Germany
         ],
     )
-    def test_get_location_returns_correct_locations(
-        self, country_code: str, expected_location: str
-    ) -> None:
+    def test_get_location_returns_correct_locations(self, country_code: str, expected_location: str) -> None:
         """Test that get_location returns correct location string for country code."""
         result = SerpApiRequest.get_location(country_code)
 

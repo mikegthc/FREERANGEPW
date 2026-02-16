@@ -77,9 +77,7 @@ class TestKnowledgeBaseRegistryRefresh:
         """Test that refresh handles empty knowledge base list."""
         mock_client = MagicMock()
         paginator = MagicMock()
-        paginator.paginate = MagicMock(
-            return_value=MockPaginator([make_kb_list_response([])])
-        )
+        paginator.paginate = MagicMock(return_value=MockPaginator([make_kb_list_response([])]))
         mock_client.get_paginator = MagicMock(return_value=paginator)
         mock_aioboto3_session.client = _create_mock_client(mock_client)
 
@@ -98,12 +96,8 @@ class TestKnowledgeBaseRegistryRefresh:
         paginator.paginate = MagicMock(
             return_value=MockPaginator(
                 [
-                    make_kb_list_response(
-                        [{"knowledgeBaseId": "kb-page1", "name": "page1-kb", "status": "ACTIVE"}]
-                    ),
-                    make_kb_list_response(
-                        [{"knowledgeBaseId": "kb-page2", "name": "page2-kb", "status": "ACTIVE"}]
-                    ),
+                    make_kb_list_response([{"knowledgeBaseId": "kb-page1", "name": "page1-kb", "status": "ACTIVE"}]),
+                    make_kb_list_response([{"knowledgeBaseId": "kb-page2", "name": "page2-kb", "status": "ACTIVE"}]),
                 ]
             )
         )
@@ -153,9 +147,7 @@ class TestKnowledgeBaseRegistryGetId:
         """Test that get_id returns None for non-existent KB after refresh."""
         mock_client = MagicMock()
         paginator = MagicMock()
-        paginator.paginate = MagicMock(
-            return_value=MockPaginator([make_kb_list_response([])])
-        )
+        paginator.paginate = MagicMock(return_value=MockPaginator([make_kb_list_response([])]))
         mock_client.get_paginator = MagicMock(return_value=paginator)
         mock_aioboto3_session.client = _create_mock_client(mock_client)
 

@@ -60,11 +60,7 @@ def make_retrieve_response(
             {"score": 0.87, "text": "Result 2 content"},
         ]
 
-    return {
-        "retrievalResults": [
-            {"score": r["score"], "content": {"text": r["text"]}} for r in results
-        ]
-    }
+    return {"retrievalResults": [{"score": r["score"], "content": {"text": r["text"]}} for r in results]}
 
 
 class MockPaginator:
@@ -84,9 +80,7 @@ def mock_bedrock_agent_client() -> MagicMock:
     client = MagicMock()
 
     paginator = MagicMock()
-    paginator.paginate = MagicMock(
-        return_value=MockPaginator([make_kb_list_response()])
-    )
+    paginator.paginate = MagicMock(return_value=MockPaginator([make_kb_list_response()]))
     client.get_paginator = MagicMock(return_value=paginator)
 
     return client

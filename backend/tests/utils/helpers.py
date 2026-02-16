@@ -45,32 +45,28 @@ class HTMLResult(TypedDict):
 
 def assert_response_success(response, expected_status: int = 200):
     """Assert that a response is successful."""
-    assert (
-        response.status_code == expected_status
-    ), f"Expected {expected_status}, got {response.status_code}: {response.text}"
+    assert response.status_code == expected_status, (
+        f"Expected {expected_status}, got {response.status_code}: {response.text}"
+    )
 
 
 def assert_response_error(response, expected_status: int = 400):
     """Assert that a response contains an error."""
-    assert (
-        response.status_code == expected_status
-    ), f"Expected {expected_status}, got {response.status_code}: {response.text}"
+    assert response.status_code == expected_status, (
+        f"Expected {expected_status}, got {response.status_code}: {response.text}"
+    )
 
 
 def assert_json_contains(response_json: dict[str, Any], expected_keys: list[str]):
     """Assert that JSON response contains expected keys."""
     for key in expected_keys:
-        assert (
-            key in response_json
-        ), f"Expected key '{key}' not found in response: {response_json}"
+        assert key in response_json, f"Expected key '{key}' not found in response: {response_json}"
 
 
 def assert_json_excludes(response_json: dict[str, Any], excluded_keys: list[str]):
     """Assert that JSON response excludes certain keys."""
     for key in excluded_keys:
-        assert (
-            key not in response_json
-        ), f"Unexpected key '{key}' found in response: {response_json}"
+        assert key not in response_json, f"Unexpected key '{key}' found in response: {response_json}"
 
 
 def get_json_response(response) -> dict[str, Any]:
@@ -101,9 +97,7 @@ def create_test_payload(base_payload: dict[str, Any], **overrides) -> dict[str, 
     return payload
 
 
-def wait_for_task_completion(
-    client, task_url: str, timeout: int = 30, interval: float = 0.5
-) -> dict[str, Any]:
+def wait_for_task_completion(client, task_url: str, timeout: int = 30, interval: float = 0.5) -> dict[str, Any]:
     """Wait for a background task to complete."""
     import time
 
@@ -186,9 +180,7 @@ async def create_web_content(
     # Generate title from URL path
     title = title or faker.sentence(nb_words=6)
     headings = headings or random.sample(SAMPLE_HEADINGS, min(5, len(SAMPLE_HEADINGS)))
-    paragraphs = paragraphs or random.sample(
-        SAMPLE_PARAGRAPHS, min(6, len(SAMPLE_PARAGRAPHS))
-    )
+    paragraphs = paragraphs or random.sample(SAMPLE_PARAGRAPHS, min(6, len(SAMPLE_PARAGRAPHS)))
 
     # Generate markdown content
     markdown = _generate_markdown_content(title, headings, paragraphs)
@@ -203,9 +195,7 @@ async def create_web_content(
     }
 
 
-def _generate_markdown_content(
-    title: str, headings: list[str], paragraphs: list[str]
-) -> str:
+def _generate_markdown_content(title: str, headings: list[str], paragraphs: list[str]) -> str:
     """Generate realistic markdown content."""
 
     content_parts = [f"# {title}\n"]
@@ -225,9 +215,7 @@ def _generate_markdown_content(
     if random.random() > 0.5:
         content_parts.append("\n## Frequently Asked Questions\n")
         content_parts.append(f"\n**Q: What is {title.lower()}?**\n")
-        content_parts.append(
-            f"A: {title} refers to the topic covered in this comprehensive guide.\n"
-        )
+        content_parts.append(f"A: {title} refers to the topic covered in this comprehensive guide.\n")
 
     return "".join(content_parts)
 

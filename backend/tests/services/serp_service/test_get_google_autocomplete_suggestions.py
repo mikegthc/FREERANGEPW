@@ -34,9 +34,7 @@ class TestAutocompleteSuccess:
             )
         )
 
-        result = await serp_service_real_mode.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        result = await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert result.keywords == expected_keywords
         assert result.error is None
@@ -53,9 +51,7 @@ class TestAutocompleteSuccess:
             return_value=httpx.Response(200, json=make_serp_autocomplete_response())
         )
 
-        await serp_service_real_mode.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert route.called
         request = route.calls[0].request
@@ -80,9 +76,7 @@ class TestAutocompleteSuccess:
             )
         )
 
-        result = await serp_service_real_mode.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        result = await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert result.keywords == []
         assert result.error is None
@@ -98,9 +92,7 @@ class TestAutocompleteMockMode:
         sample_serp_keyword_request: SerpApiKeywordRequest,
     ) -> None:
         """Test that mock mode returns mock keywords without API call."""
-        result = await mock_serp_service.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        result = await mock_serp_service.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert result.keywords == ["mock_keyword1", "mock_keyword2", "mock_keyword3"]
         assert result.error is None
@@ -117,14 +109,10 @@ class TestAutocompleteRetryLogic:
         sample_serp_keyword_request: SerpApiKeywordRequest,
     ) -> None:
         """Test that 429 rate limit response raises Retry."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(429, json={"error": "Rate limit exceeded"})
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(429, json={"error": "Rate limit exceeded"}))
 
         with pytest.raises(Retry):
-            await serp_service_real_mode.get_google_autocomplete_suggestions(
-                sample_serp_keyword_request
-            )
+            await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
     @pytest.mark.asyncio
     @respx.mock
@@ -134,13 +122,9 @@ class TestAutocompleteRetryLogic:
         sample_serp_keyword_request: SerpApiKeywordRequest,
     ) -> None:
         """Test that timeout exception returns error response (wrapped by circuit breaker)."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
+        respx.get(SERPAPI_BASE_URL).mock(side_effect=httpx.TimeoutException("Request timed out"))
 
-        result = await serp_service_real_mode.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        result = await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert result.error is not None
         assert "Request timed out" in result.error
@@ -153,14 +137,10 @@ class TestAutocompleteRetryLogic:
         sample_serp_keyword_request: SerpApiKeywordRequest,
     ) -> None:
         """Test that 503 service unavailable response raises Retry."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(503, json={"error": "Service unavailable"})
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(503, json={"error": "Service unavailable"}))
 
         with pytest.raises(Retry):
-            await serp_service_real_mode.get_google_autocomplete_suggestions(
-                sample_serp_keyword_request
-            )
+            await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
     @pytest.mark.asyncio
     @respx.mock
@@ -170,13 +150,9 @@ class TestAutocompleteRetryLogic:
         sample_serp_keyword_request: SerpApiKeywordRequest,
     ) -> None:
         """Test that connection error returns error response (wrapped by circuit breaker)."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
+        respx.get(SERPAPI_BASE_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
 
-        result = await serp_service_real_mode.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        result = await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert result.error is not None
         assert "Connection refused" in result.error
@@ -201,9 +177,7 @@ class TestAutocompleteErrorHandling:
         )
 
         with pytest.raises(Retry):
-            await serp_service_real_mode.get_google_autocomplete_suggestions(
-                sample_serp_keyword_request
-            )
+            await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
     @pytest.mark.asyncio
     @respx.mock
@@ -220,9 +194,7 @@ class TestAutocompleteErrorHandling:
             )
         )
 
-        result = await serp_service_real_mode.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        result = await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert result.error == "SERPAPI error: You have exceeded your quota limit"
 
@@ -234,13 +206,9 @@ class TestAutocompleteErrorHandling:
         sample_serp_keyword_request: SerpApiKeywordRequest,
     ) -> None:
         """Test that non-retryable HTTP error returns error response."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(400, json={"error": "Bad request"})
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(400, json={"error": "Bad request"}))
 
-        result = await serp_service_real_mode.get_google_autocomplete_suggestions(
-            sample_serp_keyword_request
-        )
+        result = await serp_service_real_mode.get_google_autocomplete_suggestions(sample_serp_keyword_request)
 
         assert result.error is not None
         assert "400" in result.error

@@ -66,9 +66,7 @@ class TestBuildKeywordBatches:
             (["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], 3, 4),
         ],
     )
-    def test_batch_count_parametrized(
-        self, keywords: list[str], batch_size: int, expected_batch_count: int
-    ) -> None:
+    def test_batch_count_parametrized(self, keywords: list[str], batch_size: int, expected_batch_count: int) -> None:
         """Test batch count for various inputs."""
         result = build_keyword_batches(keywords, max_batch_size=batch_size)
 

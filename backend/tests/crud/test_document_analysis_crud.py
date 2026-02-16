@@ -203,9 +203,7 @@ class TestCompetitorAnalysisCRUD:
         await db_session.commit()
         await db_session.refresh(analysis)
 
-        result = await crud_competitor_analyses.soft_delete_with_user(
-            db_session, id=analysis.id, user_id=test_user.id
-        )
+        result = await crud_competitor_analyses.soft_delete_with_user(db_session, id=analysis.id, user_id=test_user.id)
 
         assert result is True
 
@@ -220,9 +218,7 @@ class TestCompetitorAnalysisCRUD:
         test_user,
     ):
         """Test that soft deleting a non-existent analysis returns False."""
-        result = await crud_competitor_analyses.soft_delete_with_user(
-            db_session, id=99999, user_id=test_user.id
-        )
+        result = await crud_competitor_analyses.soft_delete_with_user(db_session, id=99999, user_id=test_user.id)
 
         assert result is False
 
@@ -269,9 +265,7 @@ class TestKeywordAnalysisCRUD:
             language=LanguageEnum.DE,
         )
 
-        analysis = await crud_keyword_analyses.create_with_user(
-            db_session, obj_in=analysis_data, user_id=test_user.id
-        )
+        analysis = await crud_keyword_analyses.create_with_user(db_session, obj_in=analysis_data, user_id=test_user.id)
 
         assert analysis is not None
         assert analysis.id is not None
@@ -296,9 +290,7 @@ class TestKeywordAnalysisCRUD:
             language=LanguageEnum.DE,
         )
 
-        analysis = await crud_keyword_analyses.create_with_user(
-            db_session, obj_in=analysis_data, user_id=test_user.id
-        )
+        analysis = await crud_keyword_analyses.create_with_user(db_session, obj_in=analysis_data, user_id=test_user.id)
 
         assert analysis.status == "draft"
 
@@ -318,9 +310,7 @@ class TestKeywordAnalysisCRUD:
             status="processing",
         )
 
-        analysis = await crud_keyword_analyses.create_with_user(
-            db_session, obj_in=analysis_data, user_id=test_user.id
-        )
+        analysis = await crud_keyword_analyses.create_with_user(db_session, obj_in=analysis_data, user_id=test_user.id)
 
         assert analysis.status == "processing"
 
@@ -437,9 +427,7 @@ class TestKeywordAnalysisCRUD:
         await db_session.commit()
         await db_session.refresh(analysis)
 
-        result = await crud_keyword_analyses.soft_delete_with_user(
-            db_session, id=analysis.id, user_id=test_user.id
-        )
+        result = await crud_keyword_analyses.soft_delete_with_user(db_session, id=analysis.id, user_id=test_user.id)
 
         assert result is True
 
@@ -454,9 +442,7 @@ class TestKeywordAnalysisCRUD:
         test_user,
     ):
         """Test that soft deleting a non-existent analysis returns False."""
-        result = await crud_keyword_analyses.soft_delete_with_user(
-            db_session, id=99999, user_id=test_user.id
-        )
+        result = await crud_keyword_analyses.soft_delete_with_user(db_session, id=99999, user_id=test_user.id)
 
         assert result is False
 
@@ -498,9 +484,7 @@ class TestKeywordAnalysisCRUD:
             analysis_metadata=metadata,
         )
 
-        analysis = await crud_keyword_analyses.create_with_user(
-            db_session, obj_in=analysis_data, user_id=test_user.id
-        )
+        analysis = await crud_keyword_analyses.create_with_user(db_session, obj_in=analysis_data, user_id=test_user.id)
 
         assert analysis.analysis_metadata == metadata
 

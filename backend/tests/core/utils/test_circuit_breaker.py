@@ -181,9 +181,7 @@ class TestCircuitBreakerRegistry:
 
         assert result == {}
 
-    def test_get_all_statuses_single_breaker(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_get_all_statuses_single_breaker(self, circuit_breaker: CircuitBreaker) -> None:
         """Test getting statuses with single circuit breaker."""
         result = CircuitBreaker.get_all_statuses()
 
@@ -217,16 +215,12 @@ class TestCircuitBreakerStateProperty:
         """Test that initial state is CLOSED."""
         assert circuit_breaker.state == CircuitState.CLOSED
 
-    def test_state_remains_closed_when_closed(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_state_remains_closed_when_closed(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that CLOSED state remains unchanged on property access."""
         _ = circuit_breaker.state  # Access property
         assert circuit_breaker._state == CircuitState.CLOSED
 
-    def test_state_transitions_to_half_open_after_recovery_timeout(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_state_transitions_to_half_open_after_recovery_timeout(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that OPEN state transitions to HALF_OPEN after recovery timeout."""
         circuit_breaker._state = CircuitState.OPEN
         circuit_breaker._last_failure_time = time.time() - 10  # 10 seconds ago, > recovery_timeout (5)
@@ -236,9 +230,7 @@ class TestCircuitBreakerStateProperty:
         assert result == CircuitState.HALF_OPEN
         assert circuit_breaker._state == CircuitState.HALF_OPEN
 
-    def test_state_remains_open_before_recovery_timeout(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_state_remains_open_before_recovery_timeout(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that OPEN state remains OPEN before recovery timeout."""
         circuit_breaker._state = CircuitState.OPEN
         circuit_breaker._last_failure_time = time.time()  # Just now
@@ -248,9 +240,7 @@ class TestCircuitBreakerStateProperty:
         assert result == CircuitState.OPEN
         assert circuit_breaker._state == CircuitState.OPEN
 
-    def test_state_half_open_remains_half_open(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_state_half_open_remains_half_open(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that HALF_OPEN state remains unchanged on property access."""
         circuit_breaker._state = CircuitState.HALF_OPEN
 
@@ -263,45 +253,35 @@ class TestCircuitBreakerStateProperty:
 class TestCircuitBreakerFailureHandling:
     """Tests for CircuitBreaker failure counting and state transitions."""
 
-    def test_increment_failure_increases_count(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_increment_failure_increases_count(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that _increment_failure increases failure count."""
         circuit_breaker._increment_failure()
 
         assert circuit_breaker._failure_count == 1
 
     @pytest.mark.parametrize("failure_count", [1, 2, 3, 5])
-    def test_increment_failure_multiple_times(
-        self, circuit_breaker: CircuitBreaker, failure_count: int
-    ) -> None:
+    def test_increment_failure_multiple_times(self, circuit_breaker: CircuitBreaker, failure_count: int) -> None:
         """Test incrementing failure count multiple times."""
         for _ in range(failure_count):
             circuit_breaker._increment_failure()
 
         assert circuit_breaker._failure_count == failure_count
 
-    def test_increment_failure_opens_circuit_at_threshold(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_increment_failure_opens_circuit_at_threshold(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that circuit opens when failure count reaches threshold."""
         for _ in range(circuit_breaker.failure_threshold):
             circuit_breaker._increment_failure()
 
         assert circuit_breaker._state == CircuitState.OPEN
 
-    def test_increment_failure_does_not_open_before_threshold(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_increment_failure_does_not_open_before_threshold(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that circuit stays closed before reaching threshold."""
         for _ in range(circuit_breaker.failure_threshold - 1):
             circuit_breaker._increment_failure()
 
         assert circuit_breaker._state == CircuitState.CLOSED
 
-    def test_increment_failure_updates_last_failure_time(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_increment_failure_updates_last_failure_time(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that _increment_failure updates last failure time."""
         before_time = time.time()
         circuit_breaker._increment_failure()
@@ -309,9 +289,7 @@ class TestCircuitBreakerFailureHandling:
 
         assert before_time <= circuit_breaker._last_failure_time <= after_time
 
-    def test_failure_count_resets_after_reset_timeout(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_failure_count_resets_after_reset_timeout(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that failure count resets after reset_timeout."""
         circuit_breaker._failure_count = 2
         circuit_breaker._last_failure_time = time.time() - 15  # 15 seconds ago, > reset_timeout (10)
@@ -326,9 +304,7 @@ class TestCircuitBreakerFailureHandling:
 class TestCircuitBreakerSuccessHandling:
     """Tests for CircuitBreaker success handling."""
 
-    def test_handle_success_closes_circuit_from_half_open(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_handle_success_closes_circuit_from_half_open(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that success in HALF_OPEN state closes the circuit."""
         circuit_breaker._state = CircuitState.HALF_OPEN
         circuit_breaker._failure_count = 3
@@ -339,9 +315,7 @@ class TestCircuitBreakerSuccessHandling:
         assert circuit_breaker._failure_count == 0
         assert circuit_breaker._last_failure_time == 0
 
-    def test_handle_success_no_effect_when_closed(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_handle_success_no_effect_when_closed(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that success in CLOSED state has no effect."""
         circuit_breaker._failure_count = 2
 
@@ -351,9 +325,7 @@ class TestCircuitBreakerSuccessHandling:
         assert circuit_breaker._state == CircuitState.CLOSED
         assert circuit_breaker._failure_count == 2
 
-    def test_handle_success_no_effect_when_open(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_handle_success_no_effect_when_open(self, circuit_breaker: CircuitBreaker) -> None:
         """Test that success in OPEN state has no effect (shouldn't happen normally)."""
         circuit_breaker._state = CircuitState.OPEN
         circuit_breaker._failure_count = 3
@@ -386,9 +358,7 @@ class TestCircuitBreakerExecute:
 
         assert circuit_breaker._failure_count == 0
 
-    async def test_execute_success_with_args(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    async def test_execute_success_with_args(self, circuit_breaker: CircuitBreaker) -> None:
         """Test successful execution with positional and keyword arguments."""
 
         async def echo_func(a: int, b: int, c: int = 0) -> int:
@@ -479,9 +449,7 @@ class TestCircuitBreakerExecute:
 class TestCircuitBreakerFullCycle:
     """Integration-style tests for complete circuit breaker lifecycle."""
 
-    async def test_full_cycle_closed_to_open_to_half_open_to_closed(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    async def test_full_cycle_closed_to_open_to_half_open_to_closed(self, circuit_breaker: CircuitBreaker) -> None:
         """Test complete circuit breaker lifecycle."""
         # Verify initial state
         assert circuit_breaker.state == CircuitState.CLOSED
@@ -590,18 +558,14 @@ class TestCircuitBreakerConcurrency:
     """Tests for circuit breaker behavior under concurrent access."""
 
     @pytest.mark.asyncio
-    async def test_concurrent_successful_calls(
-        self, circuit_breaker: CircuitBreaker
-    ) -> None:
+    async def test_concurrent_successful_calls(self, circuit_breaker: CircuitBreaker) -> None:
         """Test concurrent successful calls don't interfere."""
 
         async def success(n: int) -> int:
             await asyncio.sleep(0.01)
             return n
 
-        results = await asyncio.gather(*[
-            circuit_breaker.execute(success, i) for i in range(5)
-        ])
+        results = await asyncio.gather(*[circuit_breaker.execute(success, i) for i in range(5)])
 
         assert results == [0, 1, 2, 3, 4]
         assert circuit_breaker._failure_count == 0
@@ -622,9 +586,7 @@ class TestCircuitBreakerConcurrency:
             raise ValueError(f"fail-{n}")
 
         # Run concurrent failures
-        results = await asyncio.gather(*[
-            cb.execute(fail, i) for i in range(5)
-        ], return_exceptions=True)
+        results = await asyncio.gather(*[cb.execute(fail, i) for i in range(5)], return_exceptions=True)
 
         # All should have failed
         assert all(isinstance(r, Exception) for r in results)

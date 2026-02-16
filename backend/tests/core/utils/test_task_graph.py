@@ -96,9 +96,7 @@ def async_tracking_func() -> tuple[Callable[..., Awaitable[str]], list[float]]:
 class TestTaskNodeInit:
     """Tests for TaskNode.__init__() method."""
 
-    def test_init_sets_name_func_args_kwargs(
-        self, async_success_func: Callable[..., Awaitable[str]]
-    ) -> None:
+    def test_init_sets_name_func_args_kwargs(self, async_success_func: Callable[..., Awaitable[str]]) -> None:
         """Test that name, func, args, and kwargs are correctly stored."""
         node = TaskNode("test_task", async_success_func, "arg1", "arg2", key="value")
 
@@ -107,9 +105,7 @@ class TestTaskNodeInit:
         assert node.args == ("arg1", "arg2")
         assert node.kwargs == {"key": "value"}
 
-    def test_init_generates_unique_uuid(
-        self, async_success_func: Callable[..., Awaitable[str]]
-    ) -> None:
+    def test_init_generates_unique_uuid(self, async_success_func: Callable[..., Awaitable[str]]) -> None:
         """Test that id is a valid UUID4 string."""
         node = TaskNode("test_task", async_success_func)
 
@@ -118,9 +114,7 @@ class TestTaskNodeInit:
         assert str(parsed_uuid) == node.id
         assert parsed_uuid.version == 4
 
-    def test_init_default_attributes(
-        self, async_success_func: Callable[..., Awaitable[str]]
-    ) -> None:
+    def test_init_default_attributes(self, async_success_func: Callable[..., Awaitable[str]]) -> None:
         """Test default values for tracking attributes."""
         node = TaskNode("test_task", async_success_func)
 
@@ -132,9 +126,7 @@ class TestTaskNodeInit:
         assert node.start_time is None
         assert node.end_time is None
 
-    def test_init_multiple_nodes_have_unique_ids(
-        self, async_success_func: Callable[..., Awaitable[str]]
-    ) -> None:
+    def test_init_multiple_nodes_have_unique_ids(self, async_success_func: Callable[..., Awaitable[str]]) -> None:
         """Test that each TaskNode gets a unique id."""
         nodes = [TaskNode(f"task_{i}", async_success_func) for i in range(5)]
         ids = [node.id for node in nodes]
@@ -453,34 +445,24 @@ class TestTaskGraphGetReadyTasks:
 class TestTaskGraphUpdateTaskStatus:
     """Tests for TaskGraph.update_task_status() method."""
 
-    async def test_update_task_status_completed(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_update_task_status_completed(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test Redis updated with completed status."""
-        result = await task_graph.update_task_status(
-            redis_client, "my_task", completed=True
-        )
+        result = await task_graph.update_task_status(redis_client, "my_task", completed=True)
 
         assert result is True
         task_key = f"task:{task_graph.context_id}:my_task"
         status = await cast(Awaitable[bytes | None], redis_client.hget(task_key, "status"))
         assert status == b"completed"
 
-    async def test_update_task_status_with_error(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_update_task_status_with_error(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test error message stored in Redis."""
-        await task_graph.update_task_status(
-            redis_client, "my_task", completed=False, error="Something went wrong"
-        )
+        await task_graph.update_task_status(redis_client, "my_task", completed=False, error="Something went wrong")
 
         task_key = f"task:{task_graph.context_id}:my_task"
         status = await cast(Awaitable[bytes | None], redis_client.hget(task_key, "status"))
         assert status == b"failed"
 
-    async def test_update_task_status_key_format(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_update_task_status_key_format(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test Redis key format is task:{context_id}:{task_name}."""
         await task_graph.update_task_status(redis_client, "my_task", completed=True)
 
@@ -547,9 +529,7 @@ class TestTaskGraphExecute:
         assert set(results.keys()) == {"task_a", "task_b", "task_c"}
         assert all(v == "success" for v in results.values())
 
-    async def test_execute_sequential_dependencies(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_execute_sequential_dependencies(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test execute A->B->C chain in correct order."""
         execution_order: list[str] = []
 
@@ -575,9 +555,7 @@ class TestTaskGraphExecute:
 
         assert execution_order == ["a", "b", "c"]
 
-    async def test_execute_diamond_dependencies(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_execute_diamond_dependencies(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test diamond pattern: A->B,C->D."""
         execution_order: list[str] = []
 
@@ -716,9 +694,7 @@ class TestTaskGraphExecute:
         assert "task_a" in results
         assert "task_b" in results
 
-    async def test_execute_empty_graph(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_execute_empty_graph(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test execute empty graph returns empty results."""
         results = await task_graph.execute(redis_client)
 
@@ -899,22 +875,15 @@ class TestTaskGraphGetStatus:
     ) -> None:
         """Test error handling returns error status."""
         task_graph.add_task("task_a", lambda: None)
-        excepted =  {
-            'context_id': 'test-context-123',
-            'current_task': '',
-            'end_time': None,
-            'error': None,
-            'progress': 0,
-            'start_time': None,
-            'status': 'unknown',
-            'tasks': {
-                'task_a': {
-                    'completed': False,
-                    'name': 'task_a',
-                    'progress': 0,
-                    'status': 'pending'
-                }
-            }
+        excepted = {
+            "context_id": "test-context-123",
+            "current_task": "",
+            "end_time": None,
+            "error": None,
+            "progress": 0,
+            "start_time": None,
+            "status": "unknown",
+            "tasks": {"task_a": {"completed": False, "name": "task_a", "progress": 0, "status": "pending"}},
         }
 
         # Force an error by closing the redis client
@@ -935,9 +904,7 @@ class TestTaskGraphGetStatus:
 class TestTaskGraphEdgeCases:
     """Edge cases and boundary conditions."""
 
-    async def test_circular_dependency_two_nodes(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_circular_dependency_two_nodes(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test A->B->A circular dependency detection."""
 
         async def dummy() -> str:
@@ -951,9 +918,7 @@ class TestTaskGraphEdgeCases:
         with pytest.raises(ValueError, match="Circular dependency"):
             await task_graph.execute(redis_client)
 
-    async def test_circular_dependency_three_nodes(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_circular_dependency_three_nodes(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test A->B->C->A circular dependency detection."""
 
         async def dummy() -> str:
@@ -969,9 +934,7 @@ class TestTaskGraphEdgeCases:
         with pytest.raises(ValueError, match="Circular dependency"):
             await task_graph.execute(redis_client)
 
-    async def test_task_returning_none(
-        self, task_graph: TaskGraph, redis_client: FakeRedis
-    ) -> None:
+    async def test_task_returning_none(self, task_graph: TaskGraph, redis_client: FakeRedis) -> None:
         """Test None result handled correctly."""
 
         async def return_none() -> None:

@@ -35,9 +35,7 @@ class TestGetKeywordsVolumesSuccess:
         """Test that successful call returns GoogleAdsKeywordResponse with data."""
         service = google_ads_service_with_mock_client
 
-        mock_response = make_historical_metrics_response(
-            keywords=[("test keyword", 1000), ("another keyword", 500)]
-        )
+        mock_response = make_historical_metrics_response(keywords=[("test keyword", 1000), ("another keyword", 500)])
 
         ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
@@ -78,9 +76,7 @@ class TestGetKeywordsVolumesSuccess:
         """Test that returned volumes match API response."""
         service = google_ads_service_with_mock_client
 
-        mock_response = make_historical_metrics_response(
-            keywords=[("seo tips", 2500), ("seo tools", 1500)]
-        )
+        mock_response = make_historical_metrics_response(keywords=[("seo tips", 2500), ("seo tools", 1500)])
 
         ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
@@ -110,12 +106,8 @@ class TestGetKeywordsVolumesSuccess:
             )
 
             # Find the keyword data by keyword name
-            seo_tips_data = next(
-                item for item in result.data if item["keyword"] == "seo tips"
-            )
-            seo_tools_data = next(
-                item for item in result.data if item["keyword"] == "seo tools"
-            )
+            seo_tips_data = next(item for item in result.data if item["keyword"] == "seo tips")
+            seo_tools_data = next(item for item in result.data if item["keyword"] == "seo tools")
 
             assert seo_tips_data["volume"] == 2500
             assert seo_tools_data["volume"] == 1500
@@ -436,9 +428,7 @@ class TestGetKeywordsVolumesBatching:
             patch.object(
                 service.circuit_breaker,
                 "execute",
-                new=AsyncMock(
-                    return_value=make_historical_metrics_response(keywords=[])
-                ),
+                new=AsyncMock(return_value=make_historical_metrics_response(keywords=[])),
             ),
             patch.object(
                 service,
@@ -687,15 +677,9 @@ class TestGetKeywordsVolumesDefaultParameters:
             patch.object(
                 service.circuit_breaker,
                 "execute",
-                new=AsyncMock(
-                    return_value=make_historical_metrics_response(
-                        keywords=[("test", 100)]
-                    )
-                ),
+                new=AsyncMock(return_value=make_historical_metrics_response(keywords=[("test", 100)])),
             ),
-            patch.object(
-                service, "get_language_constant_by_code", new=mock_get_language
-            ),
+            patch.object(service, "get_language_constant_by_code", new=mock_get_language),
             patch.object(
                 service,
                 "get_geo_target_constant_by_country_code",
@@ -705,15 +689,10 @@ class TestGetKeywordsVolumesDefaultParameters:
                 service.client,
                 "get_service",
                 new=MagicMock(
-                    return_value=MagicMock(
-                        language_constant_path=MagicMock(
-                            return_value="languageConstants/1001"
-                        )
-                    )
+                    return_value=MagicMock(language_constant_path=MagicMock(return_value="languageConstants/1001"))
                 ),
             ),
         ):
-
             await service.get_keywords_volumes(
                 customer_id="1234567890",
                 keywords=["test"],
@@ -741,33 +720,22 @@ class TestGetKeywordsVolumesDefaultParameters:
             patch.object(
                 service.circuit_breaker,
                 "execute",
-                new=AsyncMock(
-                    return_value=make_historical_metrics_response(
-                        keywords=[("test", 100)]
-                    )
-                ),
+                new=AsyncMock(return_value=make_historical_metrics_response(keywords=[("test", 100)])),
             ),
             patch.object(
                 service,
                 "get_language_constant_by_code",
                 new=AsyncMock(return_value=1001),
             ),
-            patch.object(
-                service, "get_geo_target_constant_by_country_code", new=mock_get_geo
-            ),
+            patch.object(service, "get_geo_target_constant_by_country_code", new=mock_get_geo),
             patch.object(
                 service.client,
                 "get_service",
                 new=MagicMock(
-                    return_value=MagicMock(
-                        language_constant_path=MagicMock(
-                            return_value="languageConstants/1001"
-                        )
-                    )
+                    return_value=MagicMock(language_constant_path=MagicMock(return_value="languageConstants/1001"))
                 ),
             ),
         ):
-
             await service.get_keywords_volumes(
                 customer_id="1234567890",
                 keywords=["test"],
@@ -811,15 +779,10 @@ class TestGetKeywordsVolumesDefaultParameters:
                 service.client,
                 "get_service",
                 new=MagicMock(
-                    return_value=MagicMock(
-                        language_constant_path=MagicMock(
-                            return_value="languageConstants/1001"
-                        )
-                    )
+                    return_value=MagicMock(language_constant_path=MagicMock(return_value="languageConstants/1001"))
                 ),
             ),
         ):
-
             # Create 150 keywords - should result in 2 batches with default batch_size=100
             keywords = [f"keyword{i}" for i in range(150)]
 
@@ -843,9 +806,7 @@ class TestGetKeywordsVolumesNoneVolumes:
         """Test that None volumes from API are preserved in response."""
         service = google_ads_service_with_mock_client
 
-        mock_response = make_historical_metrics_response(
-            keywords=[("known keyword", 500), ("unknown keyword", None)]
-        )
+        mock_response = make_historical_metrics_response(keywords=[("known keyword", 500), ("unknown keyword", None)])
 
         with (
             patch.object(
@@ -867,26 +828,17 @@ class TestGetKeywordsVolumesNoneVolumes:
                 service.client,
                 "get_service",
                 new=MagicMock(
-                    return_value=MagicMock(
-                        language_constant_path=MagicMock(
-                            return_value="languageConstants/1001"
-                        )
-                    )
+                    return_value=MagicMock(language_constant_path=MagicMock(return_value="languageConstants/1001"))
                 ),
             ),
         ):
-
             result = await service.get_keywords_volumes(
                 customer_id="1234567890",
                 keywords=["known keyword", "unknown keyword"],
             )
 
-            known_data = next(
-                item for item in result.data if item["keyword"] == "known keyword"
-            )
-            unknown_data = next(
-                item for item in result.data if item["keyword"] == "unknown keyword"
-            )
+            known_data = next(item for item in result.data if item["keyword"] == "known keyword")
+            unknown_data = next(item for item in result.data if item["keyword"] == "unknown keyword")
 
             assert known_data["volume"] == 500
             assert unknown_data["volume"] is None

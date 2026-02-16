@@ -219,7 +219,7 @@ class TestGetTrackedPages:
             mock_get_db.return_value.__aenter__ = AsyncMock(return_value=db_session)
             mock_get_db.return_value.__aexit__ = AsyncMock(return_value=None)
 
-            result = await get_tracked_pages(test_tracked_page.document_id) # type: ignore
+            result = await get_tracked_pages(test_tracked_page.document_id)  # type: ignore
 
             assert len(result) == 1
             assert result[0].id == test_tracked_page.id
@@ -249,9 +249,7 @@ class TestGetTrackedPages:
 
             assert deleted_page.id not in [page.id for page in result]
 
-    async def test_returns_empty_list_for_nonexistent_document(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_returns_empty_list_for_nonexistent_document(self, db_session: AsyncSession) -> None:
         """Test empty list returned for document with no tracked pages."""
         with patch("src.app.core.worker.utils.get_db_session") as mock_get_db:
             mock_get_db.return_value.__aenter__ = AsyncMock(return_value=db_session)
@@ -323,9 +321,7 @@ class TestCheckSnapshotAge:
         await db_session.commit()
         await db_session.refresh(snapshot)
 
-        should_skip, existing = await check_snapshot_age(
-            test_competitor_page.id, db_session, mock_logger
-        )
+        should_skip, existing = await check_snapshot_age(test_competitor_page.id, db_session, mock_logger)
 
         assert should_skip is True
         assert existing is not None
@@ -348,9 +344,7 @@ class TestCheckSnapshotAge:
         db_session.add(snapshot)
         await db_session.commit()
 
-        should_skip, existing = await check_snapshot_age(
-            test_competitor_page.id, db_session, mock_logger
-        )
+        should_skip, existing = await check_snapshot_age(test_competitor_page.id, db_session, mock_logger)
 
         assert should_skip is False
         assert existing is not None
@@ -363,9 +357,7 @@ class TestCheckSnapshotAge:
         mock_logger: Mock,
     ) -> None:
         """Test returns (False, None) when no snapshot exists."""
-        should_skip, existing = await check_snapshot_age(
-            test_competitor_page.id, db_session, mock_logger
-        )
+        should_skip, existing = await check_snapshot_age(test_competitor_page.id, db_session, mock_logger)
 
         assert should_skip is False
         assert existing is None
@@ -386,9 +378,7 @@ class TestCheckSnapshotAge:
         db_session.add(pending_snapshot)
         await db_session.commit()
 
-        should_skip, existing = await check_snapshot_age(
-            test_competitor_page.id, db_session, mock_logger
-        )
+        should_skip, existing = await check_snapshot_age(test_competitor_page.id, db_session, mock_logger)
 
         assert should_skip is False
         assert existing is None
@@ -421,9 +411,7 @@ class TestCheckSnapshotAge:
         db_session.add(snapshot)
         await db_session.commit()
 
-        result_skip, _ = await check_snapshot_age(
-            test_competitor_page.id, db_session, mock_logger
-        )
+        result_skip, _ = await check_snapshot_age(test_competitor_page.id, db_session, mock_logger)
 
         assert result_skip is should_skip
 
@@ -502,9 +490,7 @@ class TestBatchProcessWithSemaphore:
         ],
         ids=["10_items_batch5", "7_items_batch3", "5_items_batch10"],
     )
-    async def test_respects_concurrency_limit(
-        self, num_items: int, batch_size: int, max_concurrency: int
-    ) -> None:
+    async def test_respects_concurrency_limit(self, num_items: int, batch_size: int, max_concurrency: int) -> None:
         """Test that max_concurrency is respected within batches."""
         items = list(range(num_items))
         concurrent_count = 0
@@ -518,9 +504,7 @@ class TestBatchProcessWithSemaphore:
             concurrent_count -= 1
             return item
 
-        await batch_process_with_semaphore(
-            items, process_func, batch_size=batch_size, max_concurrency=max_concurrency
-        )
+        await batch_process_with_semaphore(items, process_func, batch_size=batch_size, max_concurrency=max_concurrency)
 
         assert max_observed <= max_concurrency
 
@@ -535,46 +519,34 @@ class TestBatchProcessWithSemaphore:
 class TestBatchInsertKeywords:
     """Tests for batch_insert_keywords() function."""
 
-    async def test_inserts_keywords_successfully(
-        self, db_session: AsyncSession, test_brief: Brief
-    ) -> None:
+    async def test_inserts_keywords_successfully(self, db_session: AsyncSession, test_brief: Brief) -> None:
         """Test successful bulk keyword insertion."""
         keywords = ["keyword1", "keyword2", "keyword3"]
 
-        result = await batch_insert_keywords(
-            db_session, keywords, test_brief.id, "de"
-        )
+        result = await batch_insert_keywords(db_session, keywords, test_brief.id, "de")
 
         stmt = select(BriefKeyword.keyword_id).where(BriefKeyword.document_id == test_brief.id)
         keyword_ids = (await db_session.execute(stmt)).scalars().all()
 
         assert set(result) == set(keyword_ids)
 
-    async def test_returns_empty_list_for_empty_input(
-        self, db_session: AsyncSession, test_brief: Brief
-    ) -> None:
+    async def test_returns_empty_list_for_empty_input(self, db_session: AsyncSession, test_brief: Brief) -> None:
         """Test empty input returns empty list."""
         result = await batch_insert_keywords(db_session, [], test_brief.id, "de")
 
         assert result == []
 
-    async def test_deduplicates_keywords(
-        self, db_session: AsyncSession, test_brief: Brief
-    ) -> None:
+    async def test_deduplicates_keywords(self, db_session: AsyncSession, test_brief: Brief) -> None:
         """Test duplicate keywords are removed before insertion."""
         keywords = ["duplicate", "duplicate", "unique"]
 
-        result = await batch_insert_keywords(
-            db_session, keywords, test_brief.id, "de"
-        )
+        result = await batch_insert_keywords(db_session, keywords, test_brief.id, "de")
         stmt = select(BriefKeyword.keyword_id).where(BriefKeyword.document_id == test_brief.id)
         keyword_ids = (await db_session.execute(stmt)).scalars().all()
         # Should only insert 2 unique keywords
         assert set(result) == set(keyword_ids)
 
-    async def test_respects_ai_suggested_parameter(
-        self, db_session: AsyncSession, test_brief: Brief
-    ) -> None:
+    async def test_respects_ai_suggested_parameter(self, db_session: AsyncSession, test_brief: Brief) -> None:
         """Test ai_suggested flag is correctly applied."""
         keywords = ["ai_keyword"]
 
@@ -594,9 +566,7 @@ class TestBatchInsertKeywords:
         assert len(ai_suggested_keywords) == 1
         assert ai_suggested_keywords[0].keyword.keyword_text == "ai_keyword"
 
-    async def test_respects_source_parameter(
-        self, db_session: AsyncSession, test_brief: Brief
-    ) -> None:
+    async def test_respects_source_parameter(self, db_session: AsyncSession, test_brief: Brief) -> None:
         """Test source field is correctly applied."""
         keywords = ["source_keyword"]
 
@@ -650,9 +620,7 @@ class TestWaitForJobWithTimeout:
 
         mock_arq_job.result = slow_result
 
-        result = await wait_for_job_with_timeout(
-            mock_arq_job, timeout=0.01, default_value="timeout_default"
-        )
+        result = await wait_for_job_with_timeout(mock_arq_job, timeout=0.01, default_value="timeout_default")
 
         assert result == "timeout_default"
 
@@ -667,9 +635,7 @@ class TestWaitForJobWithTimeout:
         with pytest.raises(GenerationFailedError):
             await wait_for_job_with_timeout(mock_arq_job, timeout=5.0)
 
-    async def test_returns_default_on_generic_exception(
-        self, mock_arq_job: Mock
-    ) -> None:
+    async def test_returns_default_on_generic_exception(self, mock_arq_job: Mock) -> None:
         """Test default returned on other exceptions."""
 
         async def failing_result() -> None:
@@ -677,9 +643,7 @@ class TestWaitForJobWithTimeout:
 
         mock_arq_job.result = failing_result
 
-        result = await wait_for_job_with_timeout(
-            mock_arq_job, timeout=5.0, default_value="error_default"
-        )
+        result = await wait_for_job_with_timeout(mock_arq_job, timeout=5.0, default_value="error_default")
 
         assert result == "error_default"
 
@@ -706,9 +670,7 @@ class TestWaitForJobWithTimeout:
 class TestGetTaskStatusSafely:
     """Tests for get_task_status_safely() function."""
 
-    async def test_returns_hash_data_for_valid_key(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_hash_data_for_valid_key(self, redis_client: FakeRedis) -> None:
         """Test retrieval of hash data from valid key."""
         await cast(
             Awaitable[int],
@@ -723,33 +685,23 @@ class TestGetTaskStatusSafely:
         assert result.get("status") == "running"
         assert result.get("progress") == "50"
 
-    async def test_returns_default_for_nonexistent_key(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_default_for_nonexistent_key(self, redis_client: FakeRedis) -> None:
         """Test default returned for non-existent key."""
         default = {"status": "unknown"}
 
-        result = await get_task_status_safely(
-            redis_client, "nonexistent:key", default=default
-        )
+        result = await get_task_status_safely(redis_client, "nonexistent:key", default=default)
 
         assert result == default
 
-    async def test_returns_default_for_wrong_type(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_default_for_wrong_type(self, redis_client: FakeRedis) -> None:
         """Test default returned when key is wrong type."""
         await redis_client.set("string:key", "string_value")
 
-        result = await get_task_status_safely(
-            redis_client, "string:key", default={"default": True}
-        )
+        result = await get_task_status_safely(redis_client, "string:key", default={"default": True})
 
         assert result == {"default": True}
 
-    async def test_returns_empty_dict_when_no_default_provided(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_empty_dict_when_no_default_provided(self, redis_client: FakeRedis) -> None:
         """Test empty dict returned when no default specified."""
         result = await get_task_status_safely(redis_client, "nonexistent:key")
 
@@ -799,9 +751,7 @@ class TestGetBatchJobResults:
 
         job.result = failing_result
 
-        results = await get_batch_job_results(
-            [job], batch_size=1, default_value="failed"
-        )
+        results = await get_batch_job_results([job], batch_size=1, default_value="failed")
 
         assert results == ["failed"]
 
@@ -810,9 +760,7 @@ class TestGetBatchJobResults:
         [(10, 5), (7, 3), (3, 10)],
         ids=["even_batches", "uneven_batches", "single_batch"],
     )
-    async def test_processes_correct_number_of_jobs(
-        self, num_jobs: int, batch_size: int
-    ) -> None:
+    async def test_processes_correct_number_of_jobs(self, num_jobs: int, batch_size: int) -> None:
         """Test correct number of jobs are processed."""
         jobs = []
         for i in range(num_jobs):
@@ -840,9 +788,7 @@ class TestGetBatchJobResults:
 class TestGetJobStatusSafely:
     """Tests for get_job_status_safely() function."""
 
-    async def test_returns_status_from_hash_key(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_status_from_hash_key(self, redis_client: FakeRedis) -> None:
         """Test status retrieval from hash key."""
         await cast(
             Awaitable[int],
@@ -864,9 +810,7 @@ class TestGetJobStatusSafely:
 
         assert result == "running"
 
-    async def test_returns_default_for_nonexistent_job(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_default_for_nonexistent_job(self, redis_client: FakeRedis) -> None:
         """Test default status for non-existent job."""
         result = await get_job_status_safely("nonexistent-job", redis_client)
 
@@ -877,13 +821,9 @@ class TestGetJobStatusSafely:
         ["unknown", "pending", "failed"],
         ids=["unknown", "pending", "failed"],
     )
-    async def test_uses_custom_default_status(
-        self, redis_client: FakeRedis, default_status: str
-    ) -> None:
+    async def test_uses_custom_default_status(self, redis_client: FakeRedis, default_status: str) -> None:
         """Test custom default status is used."""
-        result = await get_job_status_safely(
-            "missing-job", redis_client, default_status=default_status
-        )
+        result = await get_job_status_safely("missing-job", redis_client, default_status=default_status)
 
         assert result == default_status
 
@@ -898,20 +838,18 @@ class TestGetJobStatusSafely:
 class TestDiagnoseRedisKey:
     """Tests for diagnose_redis_key() function."""
 
-    async def test_diagnoses_nonexistent_key(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_diagnoses_nonexistent_key(self, redis_client: FakeRedis) -> None:
         """Test diagnostics for non-existent key."""
         result = await diagnose_redis_key(redis_client, "nonexistent:key")
 
         assert result == {
-            'key': 'nonexistent:key',
-            'exists': False,
-            'type': None,
-            'ttl': None,
-            'size': None,
-            'sample_data': None,
-            'issues': ['Key does not exist']
+            "key": "nonexistent:key",
+            "exists": False,
+            "type": None,
+            "ttl": None,
+            "size": None,
+            "sample_data": None,
+            "issues": ["Key does not exist"],
         }
 
     async def test_diagnoses_hash_key(self, redis_client: FakeRedis) -> None:
@@ -924,13 +862,13 @@ class TestDiagnoseRedisKey:
         result = await diagnose_redis_key(redis_client, "hash:key")
 
         assert result == {
-            'key': 'hash:key',
-            'exists': True,
-            'type': 'hash',
-            'ttl': -1,
-            'size': 2,
-            'sample_data': {'field1': 'value1', 'field2': 'value2'},
-            'issues': ['Key has no expiration']
+            "key": "hash:key",
+            "exists": True,
+            "type": "hash",
+            "ttl": -1,
+            "size": 2,
+            "sample_data": {"field1": "value1", "field2": "value2"},
+            "issues": ["Key has no expiration"],
         }
 
     async def test_diagnoses_string_key(self, redis_client: FakeRedis) -> None:
@@ -940,13 +878,13 @@ class TestDiagnoseRedisKey:
         result = await diagnose_redis_key(redis_client, "string:key")
 
         assert result == {
-            'key': 'string:key',
-            'exists': True,
-            'type': 'string',
-            'ttl': -1,
-            'size': 10,
-            'sample_data': 'test_value',
-            'issues': ['Key has no expiration']
+            "key": "string:key",
+            "exists": True,
+            "type": "string",
+            "ttl": -1,
+            "size": 10,
+            "sample_data": "test_value",
+            "issues": ["Key has no expiration"],
         }
 
     async def test_diagnoses_list_key(self, redis_client: FakeRedis) -> None:
@@ -954,13 +892,13 @@ class TestDiagnoseRedisKey:
         await cast(Awaitable[int], redis_client.lpush("list:key", "item1", "item2"))
 
         expected = {
-            'exists': True,
-            'issues': ['Key has no expiration'],
-            'key': 'list:key',
-            'sample_data': ['item2', 'item1'],
-            'size': 2,
-            'ttl': -1,
-            'type': 'list'
+            "exists": True,
+            "issues": ["Key has no expiration"],
+            "key": "list:key",
+            "sample_data": ["item2", "item1"],
+            "size": 2,
+            "ttl": -1,
+            "type": "list",
         }
 
         result = await diagnose_redis_key(redis_client, "list:key")
@@ -973,36 +911,33 @@ class TestDiagnoseRedisKey:
 
         result = await diagnose_redis_key(redis_client, "set:key")
 
-        assert set(result.pop('sample_data')) == {'member1', 'member2'} # type: ignore
+        assert set(result.pop("sample_data")) == {"member1", "member2"}  # type: ignore
         assert result == {
-            'exists': True,
-            'issues': ['Key has no expiration'],
-            'key': 'set:key',
-            'size': 2,
-            'ttl': -1,
-            'type': 'set'
+            "exists": True,
+            "issues": ["Key has no expiration"],
+            "key": "set:key",
+            "size": 2,
+            "ttl": -1,
+            "type": "set",
         }
 
-    async def test_reports_no_expiration_issue(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_reports_no_expiration_issue(self, redis_client: FakeRedis) -> None:
         """Test issue reported for keys without expiration."""
         await redis_client.set("no-ttl:key", "value")
 
         result = await diagnose_redis_key(redis_client, "no-ttl:key")
 
-        assert result ==   {'exists': True,
-            'issues': ['Key has no expiration'],
-            'key': 'no-ttl:key',
-            'sample_data': 'value',
-            'size': 5,
-            'ttl': -1,
-            'type': 'string'
+        assert result == {
+            "exists": True,
+            "issues": ["Key has no expiration"],
+            "key": "no-ttl:key",
+            "sample_data": "value",
+            "size": 5,
+            "ttl": -1,
+            "type": "string",
         }
 
-    async def test_uses_custom_logger(
-        self, redis_client: FakeRedis, mock_logger: Mock
-    ) -> None:
+    async def test_uses_custom_logger(self, redis_client: FakeRedis, mock_logger: Mock) -> None:
         """Test custom logger is used when provided."""
         await redis_client.set("logged:key", "value")
 
@@ -1035,9 +970,7 @@ class TestQueueTask:
 
             assert job_id == "custom-job-id"
 
-    async def test_generates_job_id_when_not_provided(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_generates_job_id_when_not_provided(self, arq_redis: ArqRedis) -> None:
         """Test automatic job ID generation."""
         with patch("src.app.core.worker.utils.get_arq_redis") as mock_get_redis:
             mock_get_redis.return_value = arq_redis
@@ -1096,17 +1029,13 @@ class TestIsValidKeyType:
 
         assert result is True
 
-    async def test_returns_false_for_nonexistent_key(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_false_for_nonexistent_key(self, redis_client: FakeRedis) -> None:
         """Test False returned for non-existent key."""
         result = await is_valid_key_type(redis_client, "nonexistent", "hash")
 
         assert result is False
 
-    async def test_returns_false_for_wrong_type(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_returns_false_for_wrong_type(self, redis_client: FakeRedis) -> None:
         """Test False returned when key type doesn't match."""
         await redis_client.set("string:key", "value")
 
@@ -1125,9 +1054,7 @@ class TestIsValidKeyType:
 class TestEnsureValidHashKey:
     """Tests for ensure_valid_hash_key() function."""
 
-    async def test_creates_hash_when_key_not_exists(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_creates_hash_when_key_not_exists(self, redis_client: FakeRedis) -> None:
         """Test hash creation when key doesn't exist."""
         initial_data = {"status": "new", "created": "now"}
 
@@ -1137,7 +1064,7 @@ class TestEnsureValidHashKey:
         assert key_type == b"hash"
 
         data = await cast(Awaitable[dict], redis_client.hgetall("new:hash:key"))
-        assert data == {b'created': b'now', b'status': b'new'}
+        assert data == {b"created": b"now", b"status": b"new"}
 
     async def test_keeps_valid_hash_key(self, redis_client: FakeRedis) -> None:
         """Test valid hash key is preserved."""
@@ -1146,38 +1073,29 @@ class TestEnsureValidHashKey:
             redis_client.hset("existing:hash", mapping={"existing": "data"}),
         )
 
-        await ensure_valid_hash_key(
-            redis_client, "existing:hash", {"new": "data"}
-        )
+        await ensure_valid_hash_key(redis_client, "existing:hash", {"new": "data"})
 
         # Original data should still exist
         data = await cast(Awaitable[dict], redis_client.hgetall("existing:hash"))
-        assert data == {b'existing': b'data'}
+        assert data == {b"existing": b"data"}
 
     async def test_recreates_wrong_type_key(self, redis_client: FakeRedis) -> None:
         """Test wrong type key is deleted and recreated as hash."""
         await redis_client.set("string:to:hash", "string_value")
 
-        await ensure_valid_hash_key(
-            redis_client, "string:to:hash", {"converted": "to_hash"}
-        )
+        await ensure_valid_hash_key(redis_client, "string:to:hash", {"converted": "to_hash"})
 
         key_type = await redis_client.type("string:to:hash")
         assert key_type == b"hash"
 
-    async def test_uses_custom_logger(
-        self, redis_client: FakeRedis, mock_logger: Mock
-    ) -> None:
+    async def test_uses_custom_logger(self, redis_client: FakeRedis, mock_logger: Mock) -> None:
         """Test custom logger is used when provided."""
         await redis_client.set("logged:key", "value")
 
-        await ensure_valid_hash_key(
-            redis_client, "logged:key", {"data": "value"}, mock_logger
-        )
+        await ensure_valid_hash_key(redis_client, "logged:key", {"data": "value"}, mock_logger)
 
-        mock_logger.warning.assert_called_with(
-            "Status key logged:key is not a hash or doesn't exist, recreating"
-        )
+        mock_logger.warning.assert_called_with("Status key logged:key is not a hash or doesn't exist, recreating")
+
 
 # ---------------------------------------------------------------------------
 # TestProcessAnalysisDocument
@@ -1320,13 +1238,13 @@ class TestGetAnalysisProcessingStatus:
         )
 
         assert result == {
-            'document_id': test_brief.id,
-            'document_type': 'brief',
-            'status': 'running',
-            'progress': 0,
-            'tasks': {},
-            'start_time': None,
-            'end_time': None
+            "document_id": test_brief.id,
+            "document_type": "brief",
+            "status": "running",
+            "progress": 0,
+            "tasks": {},
+            "start_time": None,
+            "end_time": None,
         }
 
     async def test_calculates_progress_correctly(
@@ -1376,16 +1294,16 @@ class TestGetAnalysisProcessingStatus:
 
         # 2 completed out of 4 = 50%
         assert result == {
-            'document_id': test_brief.id,
-            'document_type': 'brief',
-            'status': 'running',
-            'progress': 50,
-            'tasks': {
-                'task0': {'status': 'completed'},
-                'task1': {'status': 'completed'},
-                'task2': {'status': 'running'},
-                'task3': {'status': 'running'}
+            "document_id": test_brief.id,
+            "document_type": "brief",
+            "status": "running",
+            "progress": 50,
+            "tasks": {
+                "task0": {"status": "completed"},
+                "task1": {"status": "completed"},
+                "task2": {"status": "running"},
+                "task3": {"status": "running"},
             },
-            'start_time': None,
-            'end_time': None
+            "start_time": None,
+            "end_time": None,
         }

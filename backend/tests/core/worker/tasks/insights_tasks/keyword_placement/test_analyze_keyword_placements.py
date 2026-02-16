@@ -34,20 +34,12 @@ def mock_analyzer() -> KeywordPlacementAnalyzer:
 class TestAnalyzeKeywordPlacementsEarlyReturn:
     """Tests for early return on empty inputs."""
 
-    async def test_empty_keywords_returns_empty_list(
-        self, mock_analyzer: KeywordPlacementAnalyzer
-    ) -> None:
-        result = await mock_analyzer.analyze_keyword_placements(
-            keywords=[], headings=[("h1:Title", 1)]
-        )
+    async def test_empty_keywords_returns_empty_list(self, mock_analyzer: KeywordPlacementAnalyzer) -> None:
+        result = await mock_analyzer.analyze_keyword_placements(keywords=[], headings=[("h1:Title", 1)])
         assert result == []
 
-    async def test_empty_headings_returns_empty_list(
-        self, mock_analyzer: KeywordPlacementAnalyzer
-    ) -> None:
-        result = await mock_analyzer.analyze_keyword_placements(
-            keywords=[("kw", 1)], headings=[]
-        )
+    async def test_empty_headings_returns_empty_list(self, mock_analyzer: KeywordPlacementAnalyzer) -> None:
+        result = await mock_analyzer.analyze_keyword_placements(keywords=[("kw", 1)], headings=[])
         assert result == []
 
 
@@ -65,9 +57,7 @@ class TestAnalyzeKeywordPlacementsSuccessfulCall:
         mock_response = _make_mock_response("201; 101, 102\n202; 103")
         mock_analyzer.ai_service.create_response = AsyncMock(return_value=mock_response)
 
-        result = await mock_analyzer.analyze_keyword_placements(
-            keywords=sample_keywords, headings=sample_headings
-        )
+        result = await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
         assert result == [
             {"headline_id": 201, "suggestions": [101, 102]},
@@ -83,9 +73,7 @@ class TestAnalyzeKeywordPlacementsSuccessfulCall:
         mock_response = _make_mock_response("201; 101")
         mock_analyzer.ai_service.create_response = AsyncMock(return_value=mock_response)
 
-        await mock_analyzer.analyze_keyword_placements(
-            keywords=sample_keywords, headings=sample_headings
-        )
+        await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
         call_kwargs = mock_analyzer.ai_service.create_response.call_args.kwargs
         assert call_kwargs["model"] == settings.OPENAI_MODEL_FOR_PLACEMENT
@@ -105,17 +93,11 @@ class TestAnalyzeKeywordPlacementsFallback:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        mock_analyzer.ai_service.create_response = AsyncMock(
-            side_effect=Exception("Primary failed")
-        )
+        mock_analyzer.ai_service.create_response = AsyncMock(side_effect=Exception("Primary failed"))
         mock_fallback_response = _make_mock_response("201; 101")
-        mock_analyzer.ai_service.create_chat_completion = AsyncMock(
-            return_value=mock_fallback_response
-        )
+        mock_analyzer.ai_service.create_chat_completion = AsyncMock(return_value=mock_fallback_response)
 
-        result = await mock_analyzer.analyze_keyword_placements(
-            keywords=sample_keywords, headings=sample_headings
-        )
+        result = await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
         assert result == [{"headline_id": 201, "suggestions": [101]}]
         mock_analyzer.ai_service.create_chat_completion.assert_called_once()
@@ -126,17 +108,11 @@ class TestAnalyzeKeywordPlacementsFallback:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        mock_analyzer.ai_service.create_response = AsyncMock(
-            side_effect=Exception("Primary failed")
-        )
+        mock_analyzer.ai_service.create_response = AsyncMock(side_effect=Exception("Primary failed"))
         mock_fallback_response = _make_mock_response("201; 101")
-        mock_analyzer.ai_service.create_chat_completion = AsyncMock(
-            return_value=mock_fallback_response
-        )
+        mock_analyzer.ai_service.create_chat_completion = AsyncMock(return_value=mock_fallback_response)
 
-        await mock_analyzer.analyze_keyword_placements(
-            keywords=sample_keywords, headings=sample_headings
-        )
+        await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
         call_kwargs = mock_analyzer.ai_service.create_chat_completion.call_args.kwargs
         assert call_kwargs["model"] == settings.OPENAI_MODEL
@@ -150,17 +126,11 @@ class TestAnalyzeKeywordPlacementsFallback:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        mock_analyzer.ai_service.create_response = AsyncMock(
-            side_effect=Exception("Primary failed")
-        )
-        mock_analyzer.ai_service.create_chat_completion = AsyncMock(
-            side_effect=Exception("Fallback also failed")
-        )
+        mock_analyzer.ai_service.create_response = AsyncMock(side_effect=Exception("Primary failed"))
+        mock_analyzer.ai_service.create_chat_completion = AsyncMock(side_effect=Exception("Fallback also failed"))
 
         with pytest.raises(RuntimeError, match="Failed to analyze keyword placements"):
-            await mock_analyzer.analyze_keyword_placements(
-                keywords=sample_keywords, headings=sample_headings
-            )
+            await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
 
 @pytest.mark.unit
@@ -180,9 +150,7 @@ class TestAnalyzeKeywordPlacementsErrorHandling:
             analyzer = KeywordPlacementAnalyzer()
 
         with pytest.raises(RuntimeError, match="Failed to analyze keyword placements"):
-            await analyzer.analyze_keyword_placements(
-                keywords=sample_keywords, headings=sample_headings
-            )
+            await analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
     async def test_timeout_error_from_fallback_raises_timeout_error(
         self,
@@ -192,17 +160,11 @@ class TestAnalyzeKeywordPlacementsErrorHandling:
     ) -> None:
         # Primary fails with generic exception -> inner except catches, triggers fallback
         # Fallback raises TimeoutError -> escapes inner try -> outer except TimeoutError catches
-        mock_analyzer.ai_service.create_response = AsyncMock(
-            side_effect=Exception("Primary failed")
-        )
-        mock_analyzer.ai_service.create_chat_completion = AsyncMock(
-            side_effect=TimeoutError("timed out")
-        )
+        mock_analyzer.ai_service.create_response = AsyncMock(side_effect=Exception("Primary failed"))
+        mock_analyzer.ai_service.create_chat_completion = AsyncMock(side_effect=TimeoutError("timed out"))
 
         with pytest.raises(TimeoutError, match="OpenAI API timeout"):
-            await mock_analyzer.analyze_keyword_placements(
-                keywords=sample_keywords, headings=sample_headings
-            )
+            await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
     async def test_circuit_breaker_error_raises_service_unavailable(
         self,
@@ -210,17 +172,13 @@ class TestAnalyzeKeywordPlacementsErrorHandling:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        mock_analyzer.ai_service.create_response = AsyncMock(
-            side_effect=Exception("Primary failed")
-        )
+        mock_analyzer.ai_service.create_response = AsyncMock(side_effect=Exception("Primary failed"))
         mock_analyzer.ai_service.create_chat_completion = AsyncMock(
             side_effect=RuntimeError("CircuitBreakerError: service down")
         )
 
         with pytest.raises(RuntimeError, match="OpenAI service unavailable"):
-            await mock_analyzer.analyze_keyword_placements(
-                keywords=sample_keywords, headings=sample_headings
-            )
+            await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)
 
     async def test_rate_limit_error_raises_rate_limit_message(
         self,
@@ -228,14 +186,10 @@ class TestAnalyzeKeywordPlacementsErrorHandling:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        mock_analyzer.ai_service.create_response = AsyncMock(
-            side_effect=Exception("Primary failed")
-        )
+        mock_analyzer.ai_service.create_response = AsyncMock(side_effect=Exception("Primary failed"))
         mock_analyzer.ai_service.create_chat_completion = AsyncMock(
             side_effect=Exception("Rate limit exceeded for model")
         )
 
         with pytest.raises(RuntimeError, match="OpenAI rate limit exceeded"):
-            await mock_analyzer.analyze_keyword_placements(
-                keywords=sample_keywords, headings=sample_headings
-            )
+            await mock_analyzer.analyze_keyword_placements(keywords=sample_keywords, headings=sample_headings)

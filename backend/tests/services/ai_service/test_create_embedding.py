@@ -26,9 +26,7 @@ class TestCreateEmbeddingSuccess:
         ai_service_real_mode: AIService,
     ) -> None:
         """Test that create_embedding with single text returns embedding response."""
-        respx.post(OPENAI_EMBEDDINGS_URL).mock(
-            return_value=httpx.Response(200, json=make_embedding_response())
-        )
+        respx.post(OPENAI_EMBEDDINGS_URL).mock(return_value=httpx.Response(200, json=make_embedding_response()))
 
         result = await ai_service_real_mode.create_embedding("test text")
 
@@ -43,9 +41,7 @@ class TestCreateEmbeddingSuccess:
         ai_service_real_mode: AIService,
     ) -> None:
         """Test that create_embedding with multiple texts returns embedding response."""
-        respx.post(OPENAI_EMBEDDINGS_URL).mock(
-            return_value=httpx.Response(200, json=make_embedding_response())
-        )
+        respx.post(OPENAI_EMBEDDINGS_URL).mock(return_value=httpx.Response(200, json=make_embedding_response()))
 
         result = await ai_service_real_mode.create_embedding(["text1", "text2"])
 
@@ -59,9 +55,7 @@ class TestCreateEmbeddingSuccess:
     ) -> None:
         """Test that create_embedding sends the specified model in request."""
         route = respx.post(OPENAI_EMBEDDINGS_URL).mock(
-            return_value=httpx.Response(
-                200, json=make_embedding_response(model="text-embedding-ada-002")
-            )
+            return_value=httpx.Response(200, json=make_embedding_response(model="text-embedding-ada-002"))
         )
 
         await ai_service_real_mode.create_embedding(
@@ -80,9 +74,7 @@ class TestCreateEmbeddingSuccess:
         ai_service_real_mode: AIService,
     ) -> None:
         """Test that create_embedding sends the input text in request."""
-        route = respx.post(OPENAI_EMBEDDINGS_URL).mock(
-            return_value=httpx.Response(200, json=make_embedding_response())
-        )
+        route = respx.post(OPENAI_EMBEDDINGS_URL).mock(return_value=httpx.Response(200, json=make_embedding_response()))
 
         await ai_service_real_mode.create_embedding("test text for embedding")
 
@@ -96,9 +88,7 @@ class TestCreateEmbeddingSuccess:
         ai_service_real_mode: AIService,
     ) -> None:
         """Test that create_embedding sends correct authorization header."""
-        route = respx.post(OPENAI_EMBEDDINGS_URL).mock(
-            return_value=httpx.Response(200, json=make_embedding_response())
-        )
+        route = respx.post(OPENAI_EMBEDDINGS_URL).mock(return_value=httpx.Response(200, json=make_embedding_response()))
 
         await ai_service_real_mode.create_embedding("test text")
 
@@ -259,9 +249,7 @@ class TestCreateEmbeddingRetryLogic:
         Note: The actual httpx timeout error message contains 'timed out' not 'timeout',
         which doesn't match the retry logic check, so it propagates as an exception.
         """
-        respx.post(OPENAI_EMBEDDINGS_URL).mock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
+        respx.post(OPENAI_EMBEDDINGS_URL).mock(side_effect=httpx.TimeoutException("Request timed out"))
 
         with pytest.raises(Exception, match="Error in circuit"):
             await ai_service_real_mode.create_embedding("test text")
@@ -273,9 +261,7 @@ class TestCreateEmbeddingRetryLogic:
         ai_service_real_mode: AIService,
     ) -> None:
         """Test that httpx ConnectError raises circuit breaker error."""
-        respx.post(OPENAI_EMBEDDINGS_URL).mock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
+        respx.post(OPENAI_EMBEDDINGS_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
 
         with pytest.raises(Exception, match="Error in circuit"):
             await ai_service_real_mode.create_embedding("test text")

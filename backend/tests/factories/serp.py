@@ -31,16 +31,10 @@ class SerpQueryFactory(BaseFactory):
     document = factory.SubFactory("tests.factories.seo.DocumentFactory")
     query = factory.LazyFunction(lambda: fake.sentence(nb_words=3))
     location = factory.LazyFunction(
-        lambda: fake.random_element(
-            ["Germany", "United States", "United Kingdom", "France"]
-        )
+        lambda: fake.random_element(["Germany", "United States", "United Kingdom", "France"])
     )
-    language = factory.LazyFunction(
-        lambda: fake.random_element(["de", "en", "fr", "es"])
-    )
-    device = factory.LazyFunction(
-        lambda: fake.random_element(["desktop", "mobile", "tablet"])
-    )
+    language = factory.LazyFunction(lambda: fake.random_element(["de", "en", "fr", "es"]))
+    device = factory.LazyFunction(lambda: fake.random_element(["desktop", "mobile", "tablet"]))
 
 
 class CompetitorPageFactory(BaseFactory):
@@ -50,11 +44,7 @@ class CompetitorPageFactory(BaseFactory):
         model = CompetitorPage
 
     url = factory.Sequence(lambda n: f"https://competitor{n}.example.com/page")
-    domain = factory.LazyAttribute(
-        lambda obj: (
-            obj.url.split("//")[1].split("/")[0] if obj.url else fake.domain_name()
-        )
-    )
+    domain = factory.LazyAttribute(lambda obj: obj.url.split("//")[1].split("/")[0] if obj.url else fake.domain_name())
     is_active = True
     page_metadata = factory.LazyFunction(
         lambda: {
@@ -106,9 +96,7 @@ class CompetitorSnapshotFactory(BaseFactory):
         lambda: f"<html><head><title>{fake.sentence()}</title></head><body>{fake.paragraph()}</body></html>"
     )
     cleaned_html = factory.LazyFunction(lambda: f"<body>{fake.paragraph()}</body>")
-    markdown_content = factory.LazyFunction(
-        lambda: f"# {fake.sentence()}\n\n{fake.paragraph()}"
-    )
+    markdown_content = factory.LazyFunction(lambda: f"# {fake.sentence()}\n\n{fake.paragraph()}")
     page_metadata = factory.LazyFunction(
         lambda: {
             "title": fake.sentence(nb_words=6),
@@ -200,8 +188,6 @@ class CompetitorSnapshotKeywordFactory(BaseFactory):
 
     competitor_snapshot = factory.SubFactory(CompetitorSnapshotFactory)
     keyword = factory.SubFactory("tests.factories.seo.KeywordFactory")
-    coverage_score = factory.LazyFunction(
-        lambda: fake.pyfloat(min_value=0, max_value=1, right_digits=4)
-    )
+    coverage_score = factory.LazyFunction(lambda: fake.pyfloat(min_value=0, max_value=1, right_digits=4))
     created_at = factory.LazyFunction(lambda: datetime.now(UTC))
     updated_at = factory.LazyFunction(lambda: datetime.now(UTC))

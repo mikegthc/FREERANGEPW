@@ -269,9 +269,7 @@ class TestCreateChatCompletionRetryLogic:
         """Test that timeout exception raises Retry with defer=10."""
         messages = [{"role": "user", "content": "Hello"}]
 
-        respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
+        respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(side_effect=httpx.TimeoutException("Request timed out"))
 
         with pytest.raises(Retry) as exc_info:
             await ai_service_real_mode.create_chat_completion(messages)
@@ -287,9 +285,7 @@ class TestCreateChatCompletionRetryLogic:
         """Test that connection error raises Retry with defer=7.5."""
         messages = [{"role": "user", "content": "Hello"}]
 
-        respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
+        respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
 
         with pytest.raises(Retry) as exc_info:
             await ai_service_real_mode.create_chat_completion(messages)

@@ -27,9 +27,7 @@ class TestGetNested:
         ],
         ids=["int_value", "string_value", "list_value", "dict_value"],
     )
-    def test_get_nested_single_key_success(
-        self, data: dict[str, Any], keys: list[str], expected: Any
-    ) -> None:
+    def test_get_nested_single_key_success(self, data: dict[str, Any], keys: list[str], expected: Any) -> None:
         """Test retrieving values with a single key."""
         result = get_nested(data, keys)
         assert result == expected
@@ -43,9 +41,7 @@ class TestGetNested:
         ],
         ids=["two_levels", "three_levels", "four_levels"],
     )
-    def test_get_nested_multiple_keys_success(
-        self, data: dict[str, Any], keys: list[str], expected: Any
-    ) -> None:
+    def test_get_nested_multiple_keys_success(self, data: dict[str, Any], keys: list[str], expected: Any) -> None:
         """Test retrieving values from nested structures."""
         result = get_nested(data, keys)
         assert result == expected
@@ -59,9 +55,7 @@ class TestGetNested:
         ],
         ids=["missing_top_level", "missing_nested", "empty_dict"],
     )
-    def test_get_nested_missing_key_returns_none_default(
-        self, data: dict[str, Any], keys: list[str]
-    ) -> None:
+    def test_get_nested_missing_key_returns_none_default(self, data: dict[str, Any], keys: list[str]) -> None:
         """Test that missing keys return None by default."""
         result = get_nested(data, keys)
         assert result is None
@@ -128,9 +122,7 @@ class TestGetNested:
         ],
         ids=["int_key", "tuple_key", "mixed_keys"],
     )
-    def test_get_nested_various_hashable_key_types(
-        self, data: dict[Any, Any], keys: list[Any], expected: Any
-    ) -> None:
+    def test_get_nested_various_hashable_key_types(self, data: dict[Any, Any], keys: list[Any], expected: Any) -> None:
         """Test that various hashable key types work correctly."""
         result = get_nested(data, keys)
         assert result == expected
@@ -184,9 +176,7 @@ class TestGetLexorank:
             get_lexorank(prev_rank=rank, next_rank=rank)
 
     @pytest.mark.parametrize("iterations", [5, 10, 20])
-    def test_get_lexorank_multiple_insertions_maintain_order(
-        self, iterations: int
-    ) -> None:
+    def test_get_lexorank_multiple_insertions_maintain_order(self, iterations: int) -> None:
         """Test that multiple sequential insertions maintain proper ordering."""
         ranks: list[str] = []
         prev = None

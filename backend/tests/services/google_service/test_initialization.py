@@ -41,9 +41,7 @@ class TestGoogleServiceInitialization:
         assert worker_ctx["gsc_circuit"] is service.circuit_breaker
         assert service.circuit_breaker.name == "gsc-api"
 
-    def test_init_with_existing_circuit_breaker_reuses_it(
-        self, closed_circuit_breaker: CircuitBreaker
-    ) -> None:
+    def test_init_with_existing_circuit_breaker_reuses_it(self, closed_circuit_breaker: CircuitBreaker) -> None:
         """Service reuses existing circuit breaker from worker_ctx."""
         worker_ctx: dict[str, Any] = {"gsc_circuit": closed_circuit_breaker}
 

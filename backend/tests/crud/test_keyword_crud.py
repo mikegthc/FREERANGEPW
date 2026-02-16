@@ -77,13 +77,9 @@ class TestKeywordCRUDCreate:
         assert keyword.ai_suggested is True
         assert keyword.is_deleted is False
 
-    async def test_create_keyword_duplicate_text_language_fails(
-        self, db_session: AsyncSession
-    ):
+    async def test_create_keyword_duplicate_text_language_fails(self, db_session: AsyncSession):
         """Test that creating duplicate keyword_text + language raises IntegrityError."""
-        message = (
-            'duplicate key value violates unique constraint "uq_keyword_text_language"'
-        )
+        message = 'duplicate key value violates unique constraint "uq_keyword_text_language"'
         keyword_data = KeywordCreate(
             keyword_text="unique keyword",
             language="de",
@@ -98,9 +94,7 @@ class TestKeywordCRUDCreate:
         with pytest.raises(IntegrityError, match=message):
             await crud_keyword.create(db_session, obj_in=duplicate_data)
 
-    async def test_create_keyword_same_text_different_language_succeeds(
-        self, db_session: AsyncSession
-    ):
+    async def test_create_keyword_same_text_different_language_succeeds(self, db_session: AsyncSession):
         """Test same keyword_text with different language is allowed."""
         keyword_data_de = KeywordCreate(
             keyword_text="multilingual keyword",
@@ -124,9 +118,7 @@ class TestKeywordCRUDCreate:
 class TestKeywordCRUDGetByText:
     """Tests for KeywordCRUD.get_by_text() method."""
 
-    async def test_get_by_text_existing_keyword(
-        self, db_session: AsyncSession, test_keyword: Keyword
-    ):
+    async def test_get_by_text_existing_keyword(self, db_session: AsyncSession, test_keyword: Keyword):
         """Test retrieving existing keyword by text and language."""
         result = await crud_keyword.get_by_text(
             db_session,
@@ -149,9 +141,7 @@ class TestKeywordCRUDGetByText:
 
         assert result is None
 
-    async def test_get_by_text_wrong_language_returns_none(
-        self, db_session: AsyncSession, test_keyword: Keyword
-    ):
+    async def test_get_by_text_wrong_language_returns_none(self, db_session: AsyncSession, test_keyword: Keyword):
         """Test that correct text but wrong language returns None."""
         result = await crud_keyword.get_by_text(
             db_session,
@@ -163,9 +153,7 @@ class TestKeywordCRUDGetByText:
 
     async def test_get_by_text_excludes_soft_deleted(self, db_session: AsyncSession):
         """Test that soft-deleted keywords are excluded."""
-        keyword = KeywordFactory.build(
-            keyword_text="soft deleted keyword", language="de", is_deleted=True
-        )
+        keyword = KeywordFactory.build(keyword_text="soft deleted keyword", language="de", is_deleted=True)
         db_session.add(keyword)
         await db_session.commit()
         await db_session.refresh(keyword)
@@ -198,9 +186,7 @@ class TestKeywordCRUDGetByText:
 class TestKeywordCRUDGetWithMetrics:
     """Tests for KeywordCRUD.get_with_metrics() method."""
 
-    async def test_get_with_metrics_existing_keyword(
-        self, db_session: AsyncSession, test_keyword: Keyword
-    ):
+    async def test_get_with_metrics_existing_keyword(self, db_session: AsyncSession, test_keyword: Keyword):
         """Test retrieving keyword with metrics dict."""
         expected_metrics = {
             "avg_difficulty": None,
@@ -208,17 +194,13 @@ class TestKeywordCRUDGetWithMetrics:
             "avg_volume": None,
             "total_briefs": 0,
         }
-        keyword, metrics = await crud_keyword.get_with_metrics(
-            db_session, keyword_id=test_keyword.id
-        )
+        keyword, metrics = await crud_keyword.get_with_metrics(db_session, keyword_id=test_keyword.id)
 
         assert keyword is not None
         assert keyword.id == test_keyword.id
         assert metrics == expected_metrics
 
-    async def test_get_with_metrics_nonexistent_returns_none_and_empty_dict(
-        self, db_session: AsyncSession
-    ):
+    async def test_get_with_metrics_nonexistent_returns_none_and_empty_dict(self, db_session: AsyncSession):
         """Test that nonexistent keyword returns (None, {})."""
         keyword, metrics = await crud_keyword.get_with_metrics(db_session, keyword_id=0)
 
@@ -248,9 +230,7 @@ class TestKeywordCRUDGetWithMetrics:
         db_session.add_all([brief_keyword1, brief_keyword2])
         await db_session.commit()
 
-        keyword, metrics = await crud_keyword.get_with_metrics(
-            db_session, keyword_id=test_keyword.id
-        )
+        keyword, metrics = await crud_keyword.get_with_metrics(db_session, keyword_id=test_keyword.id)
 
         assert keyword is not None
         assert metrics == excepted_metrics
@@ -275,9 +255,7 @@ class TestBriefKeywordCRUDCreate:
             keyword_id=test_keyword.id,
         )
 
-        brief_keyword = await crud_brief_keyword.create(
-            db_session, obj_in=brief_keyword_data
-        )
+        brief_keyword = await crud_brief_keyword.create(db_session, obj_in=brief_keyword_data)
 
         assert brief_keyword is not None
         assert brief_keyword.id is not None
@@ -301,9 +279,7 @@ class TestBriefKeywordCRUDCreate:
             source="semrush",
         )
 
-        brief_keyword = await crud_brief_keyword.create(
-            db_session, obj_in=brief_keyword_data
-        )
+        brief_keyword = await crud_brief_keyword.create(db_session, obj_in=brief_keyword_data)
 
         assert brief_keyword.volume == 3000
         assert brief_keyword.kd == 55
@@ -323,9 +299,7 @@ class TestBriefKeywordCRUDCreate:
             keyword_id=test_keyword.id,
         )
 
-        brief_keyword = await crud_brief_keyword.create(
-            db_session, obj_in=brief_keyword_data
-        )
+        brief_keyword = await crud_brief_keyword.create(db_session, obj_in=brief_keyword_data)
 
         # Should be able to access keyword without additional query
         assert brief_keyword.keyword is not None
@@ -340,15 +314,11 @@ class TestBriefKeywordCRUDCreate:
             keyword_id=test_keyword.id,
         )
 
-        brief_keyword = await crud_brief_keyword.create(
-            db_session, obj_in=brief_keyword_data
-        )
+        brief_keyword = await crud_brief_keyword.create(db_session, obj_in=brief_keyword_data)
 
         assert brief_keyword.is_deleted is False
 
-    async def test_create_duplicate_document_keyword_fails(
-        self, db_session: AsyncSession, test_brief, test_keyword
-    ):
+    async def test_create_duplicate_document_keyword_fails(self, db_session: AsyncSession, test_brief, test_keyword):
         """Test unique constraint on (document_id, keyword_id)."""
         brief_keyword_data = BriefKeywordCreate(
             document_id=test_brief.id,
@@ -404,39 +374,27 @@ class TestBriefKeywordCRUDGetByBrief:
         assert len(result) == len(keywords_data)
         assert {bk.keyword_id for bk in result} == keyword_ids
 
-    async def test_get_by_brief_empty_returns_empty_list(
-        self, db_session: AsyncSession, test_brief: Brief
-    ):
+    async def test_get_by_brief_empty_returns_empty_list(self, db_session: AsyncSession, test_brief: Brief):
         """Test that brief with no keywords returns empty list."""
-        result = await crud_brief_keyword.get_by_brief(
-            db_session, document_id=test_brief.id
-        )
+        result = await crud_brief_keyword.get_by_brief(db_session, document_id=test_brief.id)
 
         assert result == []
 
-    async def test_get_by_brief_excludes_soft_deleted(
-        self, db_session: AsyncSession, test_brief_keyword: BriefKeyword
-    ):
+    async def test_get_by_brief_excludes_soft_deleted(self, db_session: AsyncSession, test_brief_keyword: BriefKeyword):
         """Test that soft-deleted BriefKeywords are excluded."""
         # Soft delete
         test_brief_keyword.is_deleted = True
         await db_session.commit()
 
-        result = await crud_brief_keyword.get_by_brief(
-            db_session, document_id=test_brief_keyword.document_id
-        )
+        result = await crud_brief_keyword.get_by_brief(db_session, document_id=test_brief_keyword.document_id)
 
         assert len(result) == 0
 
-    async def test_get_by_brief_pagination_skip(
-        self, db_session: AsyncSession, test_brief_with_multiple_keywords
-    ):
+    async def test_get_by_brief_pagination_skip(self, db_session: AsyncSession, test_brief_with_multiple_keywords):
         """Test skip parameter for pagination."""
         brief, keywords_data = test_brief_with_multiple_keywords
 
-        result = await crud_brief_keyword.get_by_brief(
-            db_session, document_id=brief.id, skip=2
-        )
+        result = await crud_brief_keyword.get_by_brief(db_session, document_id=brief.id, skip=2)
 
         assert len(result) == len(keywords_data) - 2
 
@@ -448,19 +406,13 @@ class TestBriefKeywordCRUDGetByBrief:
         """Test limit parameter for pagination."""
         brief, keywords_data = test_brief_with_multiple_keywords
 
-        result = await crud_brief_keyword.get_by_brief(
-            db_session, document_id=brief.id, limit=2
-        )
+        result = await crud_brief_keyword.get_by_brief(db_session, document_id=brief.id, limit=2)
 
         assert len(result) == 2
 
-    async def test_get_by_brief_eager_loads_keyword(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_by_brief_eager_loads_keyword(self, db_session: AsyncSession, test_brief_keyword):
         """Test that returned BriefKeywords have keyword relationship loaded."""
-        result = await crud_brief_keyword.get_by_brief(
-            db_session, document_id=test_brief_keyword.document_id
-        )
+        result = await crud_brief_keyword.get_by_brief(db_session, document_id=test_brief_keyword.document_id)
 
         assert len(result) > 0
         # Should be able to access keyword without additional query
@@ -472,32 +424,24 @@ class TestBriefKeywordCRUDGetByBrief:
 class TestBriefKeywordCRUDGetStatuses:
     """Tests for BriefKeywordCRUD.get_statuses() method."""
 
-    async def test_get_statuses_returns_dict(
-        self, db_session: AsyncSession, test_brief_with_multiple_keywords
-    ):
+    async def test_get_statuses_returns_dict(self, db_session: AsyncSession, test_brief_with_multiple_keywords):
         """Test that get_statuses returns {id: status} dict."""
         brief, keywords_data = test_brief_with_multiple_keywords
         ids = [bk.id for bk in keywords_data]
 
-        result = await crud_brief_keyword.get_statuses(
-            db_session, brief_keyword_ids=ids
-        )
+        result = await crud_brief_keyword.get_statuses(db_session, brief_keyword_ids=ids)
 
         assert isinstance(result, dict)
         assert len(result) == len(ids)
         assert set(ids) == set(result.keys())
 
-    async def test_get_statuses_empty_ids_returns_empty_dict(
-        self, db_session: AsyncSession
-    ):
+    async def test_get_statuses_empty_ids_returns_empty_dict(self, db_session: AsyncSession):
         """Test that empty IDs list returns empty dict."""
         result = await crud_brief_keyword.get_statuses(db_session, brief_keyword_ids=[])
 
         assert result == {}
 
-    async def test_get_statuses_excludes_soft_deleted(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_statuses_excludes_soft_deleted(self, db_session: AsyncSession, test_brief_keyword):
         """Test that soft-deleted keywords are excluded from results."""
         bk_id = test_brief_keyword.id
 
@@ -505,30 +449,22 @@ class TestBriefKeywordCRUDGetStatuses:
         test_brief_keyword.is_deleted = True
         await db_session.commit()
 
-        result = await crud_brief_keyword.get_statuses(
-            db_session, brief_keyword_ids=[bk_id]
-        )
+        result = await crud_brief_keyword.get_statuses(db_session, brief_keyword_ids=[bk_id])
 
         assert bk_id not in result
 
-    async def test_get_statuses_partial_match(
-        self, db_session: AsyncSession, test_brief_with_multiple_keywords
-    ):
+    async def test_get_statuses_partial_match(self, db_session: AsyncSession, test_brief_with_multiple_keywords):
         """Test that only matching IDs are returned."""
         brief, keywords_data = test_brief_with_multiple_keywords
         partial_ids = [keywords_data[0].id, keywords_data[1].id]
 
-        result = await crud_brief_keyword.get_statuses(
-            db_session, brief_keyword_ids=partial_ids
-        )
+        result = await crud_brief_keyword.get_statuses(db_session, brief_keyword_ids=partial_ids)
 
         assert len(result) == 2
 
     async def test_get_statuses_nonexistent_ids_ignored(self, db_session: AsyncSession):
         """Test that nonexistent IDs are simply not in result dict."""
-        result = await crud_brief_keyword.get_statuses(
-            db_session, brief_keyword_ids=[999999, 888888]
-        )
+        result = await crud_brief_keyword.get_statuses(db_session, brief_keyword_ids=[999999, 888888])
 
         assert 999999 not in result
         assert 888888 not in result
@@ -539,22 +475,16 @@ class TestBriefKeywordCRUDGetStatuses:
 class TestBriefKeywordCRUDGetBriefPrimaryKeyword:
     """Tests for BriefKeywordCRUD.get_brief_primary_keyword() method."""
 
-    async def test_get_primary_keyword_exists(
-        self, db_session: AsyncSession, test_brief_with_multiple_keywords
-    ):
+    async def test_get_primary_keyword_exists(self, db_session: AsyncSession, test_brief_with_multiple_keywords):
         """Test retrieving the primary keyword for a brief."""
         brief, keywords_data = test_brief_with_multiple_keywords
 
-        result = await crud_brief_keyword.get_brief_primary_keyword(
-            db_session, document_id=brief.id
-        )
+        result = await crud_brief_keyword.get_brief_primary_keyword(db_session, document_id=brief.id)
 
         assert result is not None
         assert result.is_primary is True
 
-    async def test_get_primary_keyword_none_when_no_primary(
-        self, db_session: AsyncSession, test_brief, test_keyword
-    ):
+    async def test_get_primary_keyword_none_when_no_primary(self, db_session: AsyncSession, test_brief, test_keyword):
         """Test returns None when no primary keyword is set."""
         brief_keyword = BriefKeywordFactory.build(
             document=test_brief,
@@ -564,15 +494,11 @@ class TestBriefKeywordCRUDGetBriefPrimaryKeyword:
         db_session.add(brief_keyword)
         await db_session.commit()
 
-        result = await crud_brief_keyword.get_brief_primary_keyword(
-            db_session, document_id=test_brief.id
-        )
+        result = await crud_brief_keyword.get_brief_primary_keyword(db_session, document_id=test_brief.id)
 
         assert result is None
 
-    async def test_get_primary_keyword_excludes_soft_deleted(
-        self, db_session: AsyncSession, test_focus_keyword
-    ):
+    async def test_get_primary_keyword_excludes_soft_deleted(self, db_session: AsyncSession, test_focus_keyword):
         """Test that soft-deleted primary keyword returns None."""
         document_id = test_focus_keyword.document_id
 
@@ -580,9 +506,7 @@ class TestBriefKeywordCRUDGetBriefPrimaryKeyword:
         test_focus_keyword.is_deleted = True
         await db_session.commit()
 
-        result = await crud_brief_keyword.get_brief_primary_keyword(
-            db_session, document_id=document_id
-        )
+        result = await crud_brief_keyword.get_brief_primary_keyword(db_session, document_id=document_id)
 
         assert result is None
 
@@ -595,9 +519,7 @@ class TestBriefKeywordCRUDGetBriefPrimaryKeyword:
         brief, keywords = test_brief_with_multiple_keywords
         primary = next(bk for bk in keywords if bk.is_primary)
 
-        result = await crud_brief_keyword.get_brief_primary_keyword(
-            db_session, document_id=brief.id
-        )
+        result = await crud_brief_keyword.get_brief_primary_keyword(db_session, document_id=brief.id)
 
         assert result is not None
         assert result.id == primary.id
@@ -616,9 +538,7 @@ class TestBriefKeywordCRUDGetBriefSuggestedKeywords:
         brief, keywords_data = test_brief_with_multiple_keywords
         expected_suggested = [bk for bk in keywords_data if bk.suggested]
 
-        result = await crud_brief_keyword.get_brief_suggested_keywords(
-            db_session, document_id=brief.id
-        )
+        result = await crud_brief_keyword.get_brief_suggested_keywords(db_session, document_id=brief.id)
 
         assert len(result) == len(expected_suggested)
         for bk in result:
@@ -636,15 +556,11 @@ class TestBriefKeywordCRUDGetBriefSuggestedKeywords:
         db_session.add(brief_keyword)
         await db_session.commit()
 
-        result = await crud_brief_keyword.get_brief_suggested_keywords(
-            db_session, document_id=test_brief.id
-        )
+        result = await crud_brief_keyword.get_brief_suggested_keywords(db_session, document_id=test_brief.id)
 
         assert result == []
 
-    async def test_get_suggested_keywords_excludes_soft_deleted(
-        self, db_session: AsyncSession, test_brief
-    ):
+    async def test_get_suggested_keywords_excludes_soft_deleted(self, db_session: AsyncSession, test_brief):
         """Test that soft-deleted suggested keywords are excluded."""
         keyword = KeywordFactory.build()
         db_session.add(keyword)
@@ -664,9 +580,7 @@ class TestBriefKeywordCRUDGetBriefSuggestedKeywords:
         brief_keyword.is_deleted = True
         await db_session.commit()
 
-        result = await crud_brief_keyword.get_brief_suggested_keywords(
-            db_session, document_id=test_brief.id
-        )
+        result = await crud_brief_keyword.get_brief_suggested_keywords(db_session, document_id=test_brief.id)
 
         assert len(result) == 0
 
@@ -676,9 +590,7 @@ class TestBriefKeywordCRUDGetBriefSuggestedKeywords:
         """Test that returned keywords have keyword relationship loaded."""
         brief, _ = test_brief_with_multiple_keywords
 
-        result = await crud_brief_keyword.get_brief_suggested_keywords(
-            db_session, document_id=brief.id
-        )
+        result = await crud_brief_keyword.get_brief_suggested_keywords(db_session, document_id=brief.id)
 
         assert len(result) > 0
         for bk in result:
@@ -690,9 +602,7 @@ class TestBriefKeywordCRUDGetBriefSuggestedKeywords:
 class TestBriefKeywordCRUDGetByBriefAndKeyword:
     """Tests for BriefKeywordCRUD.get_by_brief_and_keyword() method."""
 
-    async def test_get_by_brief_and_keyword_exists(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_by_brief_and_keyword_exists(self, db_session: AsyncSession, test_brief_keyword):
         """Test retrieving BriefKeyword by document_id and keyword_id."""
         result = await crud_brief_keyword.get_by_brief_and_keyword(
             db_session,
@@ -732,9 +642,7 @@ class TestBriefKeywordCRUDGetByBriefAndKeyword:
 
         assert result is None
 
-    async def test_get_by_brief_and_keyword_excludes_soft_deleted(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_by_brief_and_keyword_excludes_soft_deleted(self, db_session: AsyncSession, test_brief_keyword):
         """Test that soft-deleted BriefKeyword returns None."""
         document_id = test_brief_keyword.document_id
         keyword_id = test_brief_keyword.keyword_id
@@ -751,9 +659,7 @@ class TestBriefKeywordCRUDGetByBriefAndKeyword:
 
         assert result is None
 
-    async def test_get_by_brief_and_keyword_eager_loads_keyword(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_by_brief_and_keyword_eager_loads_keyword(self, db_session: AsyncSession, test_brief_keyword):
         """Test that returned BriefKeyword has keyword relationship loaded."""
         result = await crud_brief_keyword.get_by_brief_and_keyword(
             db_session,
@@ -783,9 +689,7 @@ class TestBriefKeywordCRUDGet:
 
         assert result is None
 
-    async def test_get_excludes_soft_deleted(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_excludes_soft_deleted(self, db_session: AsyncSession, test_brief_keyword):
         """Test that soft-deleted BriefKeyword returns None by default."""
         bk_id = test_brief_keyword.id
 
@@ -797,9 +701,7 @@ class TestBriefKeywordCRUDGet:
 
         assert result is None
 
-    async def test_get_eager_loads_keyword(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_eager_loads_keyword(self, db_session: AsyncSession, test_brief_keyword):
         """Test that returned BriefKeyword has keyword relationship loaded."""
         result = await crud_brief_keyword.get(db_session, test_brief_keyword.id)
 
@@ -812,9 +714,7 @@ class TestBriefKeywordCRUDGet:
 class TestBriefKeywordCRUDFormatKeywordsForFrontend:
     """Tests for BriefKeywordCRUD.format_keywords_for_frontend() method."""
 
-    async def test_format_returns_correct_structure(
-        self, db_session: AsyncSession, test_brief_with_multiple_keywords
-    ):
+    async def test_format_returns_correct_structure(self, db_session: AsyncSession, test_brief_with_multiple_keywords):
         """Test that returned dicts have all expected keys."""
         brief, keywords_data = test_brief_with_multiple_keywords
         rows = [(bk, bk.keyword.keyword_text) for bk in keywords_data]
@@ -923,9 +823,7 @@ class TestBriefKeywordCRUDFormatKeywordsForFrontend:
 
         assert len(result) == 6
 
-    async def test_format_domestic_available_true(
-        self, db_session: AsyncSession, brief_keyword_with_competitor_usage
-    ):
+    async def test_format_domestic_available_true(self, db_session: AsyncSession, brief_keyword_with_competitor_usage):
         """Test values calculation with domestic_available=True."""
         bk = brief_keyword_with_competitor_usage
         rows = [(bk, bk.keyword.keyword_text)]
@@ -941,9 +839,7 @@ class TestBriefKeywordCRUDFormatKeywordsForFrontend:
         # Should include domestic_usage at the end
         assert result[0]["values"] == [1, 1, 0, 1, 0, 0]
 
-    async def test_format_domestic_available_false(
-        self, db_session: AsyncSession, brief_keyword_with_competitor_usage
-    ):
+    async def test_format_domestic_available_false(self, db_session: AsyncSession, brief_keyword_with_competitor_usage):
         """Test values calculation with domestic_available=False."""
         bk = brief_keyword_with_competitor_usage
         rows = [(bk, bk.keyword.keyword_text)]
@@ -959,9 +855,7 @@ class TestBriefKeywordCRUDFormatKeywordsForFrontend:
         # Should not include domestic_usage
         assert result[0]["values"] == [1, 1, 0, 1, 0]
 
-    async def test_format_empty_rows_returns_empty_list(
-        self, db_session: AsyncSession, test_brief
-    ):
+    async def test_format_empty_rows_returns_empty_list(self, db_session: AsyncSession, test_brief):
         """Test that empty rows returns empty list."""
         result = await crud_brief_keyword.format_keywords_for_frontend(
             db_session,
@@ -983,9 +877,7 @@ class TestBriefKeywordCRUDGetByBriefForFrontend:
         """Test that method returns formatted keyword dicts."""
         brief, keywords_data = test_brief_with_multiple_keywords
 
-        result = await crud_brief_keyword.get_by_brief_for_frontend(
-            db_session, document_id=brief.id
-        )
+        result = await crud_brief_keyword.get_by_brief_for_frontend(db_session, document_id=brief.id)
 
         assert isinstance(result, list)
         assert len(result) == len(keywords_data)
@@ -996,33 +888,23 @@ class TestBriefKeywordCRUDGetByBriefForFrontend:
         """Test that results are ordered by score descending with nulls last."""
         brief, _ = test_brief_with_multiple_keywords
 
-        result = await crud_brief_keyword.get_by_brief_for_frontend(
-            db_session, document_id=brief.id
-        )
+        result = await crud_brief_keyword.get_by_brief_for_frontend(db_session, document_id=brief.id)
 
         # Extract scores (filter out None)
         scores = [item["score"] for item in result if item["score"] is not None]
         assert scores == sorted(scores, reverse=True)
 
-    async def test_get_for_frontend_pagination(
-        self, db_session: AsyncSession, test_brief_with_multiple_keywords
-    ):
+    async def test_get_for_frontend_pagination(self, db_session: AsyncSession, test_brief_with_multiple_keywords):
         """Test skip and limit parameters."""
         brief, keywords_data = test_brief_with_multiple_keywords
 
-        result = await crud_brief_keyword.get_by_brief_for_frontend(
-            db_session, document_id=brief.id, skip=1, limit=2
-        )
+        result = await crud_brief_keyword.get_by_brief_for_frontend(db_session, document_id=brief.id, skip=1, limit=2)
 
         assert len(result) == 2
 
-    async def test_get_for_frontend_empty_brief(
-        self, db_session: AsyncSession, test_brief
-    ):
+    async def test_get_for_frontend_empty_brief(self, db_session: AsyncSession, test_brief):
         """Test returns empty list for brief with no keywords."""
-        result = await crud_brief_keyword.get_by_brief_for_frontend(
-            db_session, document_id=test_brief.id
-        )
+        result = await crud_brief_keyword.get_by_brief_for_frontend(db_session, document_id=test_brief.id)
 
         assert result == []
 
@@ -1032,9 +914,7 @@ class TestBriefKeywordCRUDGetByBriefForFrontend:
 class TestBriefKeywordCRUDGetByBriefAndIdForFrontend:
     """Tests for BriefKeywordCRUD.get_by_brief_and_id_for_frontend() method."""
 
-    async def test_get_by_ids_returns_formatted_list(
-        self, db_session: AsyncSession, test_brief_with_multiple_keywords
-    ):
+    async def test_get_by_ids_returns_formatted_list(self, db_session: AsyncSession, test_brief_with_multiple_keywords):
         """Test retrieving specific keywords by IDs."""
         brief, keywords_data = test_brief_with_multiple_keywords
         ids = [keywords_data[0].id, keywords_data[1].id]
@@ -1070,9 +950,7 @@ class TestBriefKeywordCRUDGetByBriefAndIdForFrontend:
         await db_session.commit()
         await db_session.refresh(other_keyword)
 
-        other_bk = BriefKeywordFactory.build(
-            document=other_brief, keyword=other_keyword
-        )
+        other_bk = BriefKeywordFactory.build(document=other_brief, keyword=other_keyword)
         db_session.add(other_bk)
         await db_session.commit()
         await db_session.refresh(other_bk)
@@ -1086,9 +964,7 @@ class TestBriefKeywordCRUDGetByBriefAndIdForFrontend:
 
         assert len(result) == 0
 
-    async def test_get_by_ids_excludes_soft_deleted(
-        self, db_session: AsyncSession, test_brief_keyword
-    ):
+    async def test_get_by_ids_excludes_soft_deleted(self, db_session: AsyncSession, test_brief_keyword):
         """Test that soft-deleted keywords are excluded."""
         bk_id = test_brief_keyword.id
         document_id = test_brief_keyword.document_id
@@ -1105,9 +981,7 @@ class TestBriefKeywordCRUDGetByBriefAndIdForFrontend:
 
         assert len(result) == 0
 
-    async def test_get_by_ids_empty_ids_returns_empty(
-        self, db_session: AsyncSession, test_brief
-    ):
+    async def test_get_by_ids_empty_ids_returns_empty(self, db_session: AsyncSession, test_brief):
         """Test that empty IDs list returns empty list."""
         result = await crud_brief_keyword.get_by_brief_and_id_for_frontend(
             db_session,
@@ -1179,22 +1053,14 @@ class TestNumericalIntentToLetters:
 class TestUsageToSingleVector:
     """Tests for usage_to_single_vector() helper function."""
 
-    async def test_with_competitor_usage_domestic_available(
-        self, brief_keyword_with_competitor_usage
-    ):
+    async def test_with_competitor_usage_domestic_available(self, brief_keyword_with_competitor_usage):
         """Test returns competitor_usage + domestic_usage when domestic_available=True."""
-        result = await usage_to_single_vector(
-            brief_keyword_with_competitor_usage, domestic_available=True
-        )
+        result = await usage_to_single_vector(brief_keyword_with_competitor_usage, domestic_available=True)
         assert result == [1, 1, 0, 1, 0, 0]
 
-    async def test_with_competitor_usage_domestic_not_available(
-        self, brief_keyword_with_competitor_usage
-    ):
+    async def test_with_competitor_usage_domestic_not_available(self, brief_keyword_with_competitor_usage):
         """Test returns only competitor_usage when domestic_available=False."""
-        result = await usage_to_single_vector(
-            brief_keyword_with_competitor_usage, domestic_available=False
-        )
+        result = await usage_to_single_vector(brief_keyword_with_competitor_usage, domestic_available=False)
         assert result == [1, 1, 0, 1, 0]
 
     async def test_no_competitor_usage_returns_empty_list(self, test_brief_keyword):
@@ -1203,9 +1069,7 @@ class TestUsageToSingleVector:
         result = await usage_to_single_vector(test_brief_keyword)
         assert result == []
 
-    async def test_malformed_competitor_usage_returns_empty_list(
-        self, test_brief_keyword
-    ):
+    async def test_malformed_competitor_usage_returns_empty_list(self, test_brief_keyword):
         """Test returns empty list for malformed competitor_usage data."""
         test_brief_keyword.competitor_usage = {"invalid": "data"}
         result = await usage_to_single_vector(test_brief_keyword)
@@ -1217,9 +1081,7 @@ class TestUsageToSingleVector:
 class TestHasGap:
     """Tests for has_gap() helper function."""
 
-    async def test_has_gap_true_when_domestic_zero_competitors_have_usage(
-        self, brief_keyword_with_competitor_usage
-    ):
+    async def test_has_gap_true_when_domestic_zero_competitors_have_usage(self, brief_keyword_with_competitor_usage):
         """Test returns True when domestic_usage=0 and any competitor has usage."""
         result = await has_gap(brief_keyword_with_competitor_usage)
         assert result is True

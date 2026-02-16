@@ -30,9 +30,7 @@ from tests.factories.tracked_page import TrackedPageFactory
 
 
 @pytest_asyncio.fixture
-async def test_brief_with_analysis_metadata(
-    db_session: AsyncSession, test_tenant: Tenant, test_user: User
-) -> Brief:
+async def test_brief_with_analysis_metadata(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> Brief:
     """Create a test Brief with analysis_metadata set."""
     brief: Brief = BriefFactory.build(
         tenant=test_tenant,
@@ -89,9 +87,7 @@ async def test_brief_with_section_display_false(
 
 
 @pytest_asyncio.fixture
-async def test_brief_with_tracked_page(
-    db_session: AsyncSession, test_tenant: Tenant, test_user: User
-) -> Brief:
+async def test_brief_with_tracked_page(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> Brief:
     """Create a test Brief with a tracked page."""
     brief = BriefFactory.build(
         tenant=test_tenant,
@@ -111,11 +107,7 @@ async def test_brief_with_tracked_page(
     await db_session.commit()
 
     # Reload brief with tracked_pages relationship
-    stmt = (
-        select(Brief)
-        .where(Brief.id == brief.id)
-        .options(selectinload(Brief.tracked_pages))
-    )
+    stmt = select(Brief).where(Brief.id == brief.id).options(selectinload(Brief.tracked_pages))
     result = await db_session.execute(stmt)
     db_brief = result.scalars().first()
     assert db_brief is not None
@@ -207,11 +199,7 @@ async def test_brief_with_tracked_page_and_snapshot(
     await db_session.commit()
 
     # Reload brief with all relationships
-    stmt = (
-        select(Brief)
-        .where(Brief.id == brief.id)
-        .options(selectinload(Brief.tracked_pages))
-    )
+    stmt = select(Brief).where(Brief.id == brief.id).options(selectinload(Brief.tracked_pages))
     result = await db_session.execute(stmt)
     db_brief = result.scalars().first()
     assert db_brief is not None
@@ -219,9 +207,7 @@ async def test_brief_with_tracked_page_and_snapshot(
 
 
 @pytest_asyncio.fixture
-async def test_brief_with_primary_competitors(
-    db_session: AsyncSession, test_tenant: Tenant, test_user: User
-) -> Brief:
+async def test_brief_with_primary_competitors(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> Brief:
     """Create a test Brief with 10 primary competitors for truncation tests."""
     brief: Brief = BriefFactory.build(
         tenant=test_tenant,
@@ -252,11 +238,7 @@ async def test_brief_with_primary_competitors(
     stmt = (
         select(Brief)
         .where(Brief.id == brief.id)
-        .options(
-            selectinload(Brief.competitors).selectinload(
-                BriefCompetitor.competitor_page
-            )
-        )
+        .options(selectinload(Brief.competitors).selectinload(BriefCompetitor.competitor_page))
     )
     result = await db_session.execute(stmt)
     db_brief = result.scalars().first()

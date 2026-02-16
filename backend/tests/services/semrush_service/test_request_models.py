@@ -1,6 +1,5 @@
 """Tests for Semrush request models."""
 
-
 from src.app.services.semrush_service import SemrushKeywordDataRequest, SemrushKeywordRequest
 
 

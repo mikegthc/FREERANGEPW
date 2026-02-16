@@ -170,13 +170,9 @@ class TestNormalizeStr:
 class TestExtractOgMetadataFromContentAnalysis:
     """Tests for extract_og_metadata_from_content_analysis function."""
 
-    def test_extract_og_standard_format(
-        self, content_analysis_with_og: dict[str, Any]
-    ) -> None:
+    def test_extract_og_standard_format(self, content_analysis_with_og: dict[str, Any]) -> None:
         """Test extraction from standard content_analysis format."""
-        title, description = extract_og_metadata_from_content_analysis(
-            content_analysis_with_og
-        )
+        title, description = extract_og_metadata_from_content_analysis(content_analysis_with_og)
 
         assert title == "OG Title from Analysis"
         assert description == "OG Description from Analysis"
@@ -320,9 +316,7 @@ class TestExtractOgMetadataFromContentAnalysis:
             "missing_structured_data",
         ],
     )
-    def test_extract_og_returns_none_for_invalid_input(
-        self, content_analysis: dict[str, Any]
-    ) -> None:
+    def test_extract_og_returns_none_for_invalid_input(self, content_analysis: dict[str, Any]) -> None:
         """Test that None is returned for invalid/missing data structures."""
         title, description = extract_og_metadata_from_content_analysis(content_analysis)
 
@@ -407,9 +401,7 @@ class TestExtractOgMetadataFromContentAnalysis:
 class TestExtractOgMetadataFromHtml:
     """Tests for extract_og_metadata_from_html function."""
 
-    def test_extract_og_property_attribute(
-        self, html_with_og_metadata: str
-    ) -> None:
+    def test_extract_og_property_attribute(self, html_with_og_metadata: str) -> None:
         """Test extraction from meta tags with property attribute."""
         soup = BeautifulSoup(html_with_og_metadata, "html.parser")
 
@@ -560,9 +552,7 @@ class TestExtractOgMetadataFromHtml:
         ],
         ids=["spaces", "newlines", "tabs", "mixed"],
     )
-    def test_extract_og_whitespace_handling(
-        self, content: str, expected: str
-    ) -> None:
+    def test_extract_og_whitespace_handling(self, content: str, expected: str) -> None:
         """Test whitespace handling in OG content."""
         html = f"""
         <html>
@@ -587,9 +577,7 @@ class TestExtractOgMetadataFromHtml:
 class TestExtractTwitterMetadataFromHtml:
     """Tests for extract_twitter_metadata_from_html function."""
 
-    def test_extract_twitter_name_attribute(
-        self, html_with_twitter_metadata: str
-    ) -> None:
+    def test_extract_twitter_name_attribute(self, html_with_twitter_metadata: str) -> None:
         """Test extraction from meta tags with name attribute."""
         soup = BeautifulSoup(html_with_twitter_metadata, "html.parser")
 
@@ -689,9 +677,7 @@ class TestExtractTwitterMetadataFromHtml:
         ],
         ids=["spaces", "newlines", "tabs"],
     )
-    def test_extract_twitter_whitespace_handling(
-        self, content: str, expected: str
-    ) -> None:
+    def test_extract_twitter_whitespace_handling(self, content: str, expected: str) -> None:
         """Test whitespace handling in Twitter content."""
         html = f"""
         <html>
@@ -716,9 +702,7 @@ class TestExtractTwitterMetadataFromHtml:
 class TestExtractPlainMetadataFromHtml:
     """Tests for extract_plain_metadata_from_html function."""
 
-    def test_extract_plain_standard(
-        self, html_with_plain_metadata: str
-    ) -> None:
+    def test_extract_plain_standard(self, html_with_plain_metadata: str) -> None:
         """Test extraction of standard title and meta description."""
         soup = BeautifulSoup(html_with_plain_metadata, "html.parser")
 
@@ -817,9 +801,7 @@ class TestExtractPlainMetadataFromHtml:
         ],
         ids=["lowercase", "capitalized", "uppercase", "mixed"],
     )
-    def test_extract_plain_various_description_cases(
-        self, name_attr: str
-    ) -> None:
+    def test_extract_plain_various_description_cases(self, name_attr: str) -> None:
         """Test meta description extraction with various case formats."""
         html = f"""
         <html>
@@ -905,9 +887,7 @@ class TestExtractPlainMetadataFromHtml:
         ],
         ids=["spaces", "whitespace", "normal"],
     )
-    def test_extract_plain_title_whitespace_handling(
-        self, title_content: str, expected: str
-    ) -> None:
+    def test_extract_plain_title_whitespace_handling(self, title_content: str, expected: str) -> None:
         """Test whitespace handling in title extraction."""
         html = f"""
         <html>
@@ -970,9 +950,7 @@ class TestExtractPlainMetadataFromHtml:
 class TestMetadataExtractorIntegration:
     """Integration tests for using multiple extractors together."""
 
-    def test_all_extractors_on_complete_html(
-        self, html_with_all_metadata: str
-    ) -> None:
+    def test_all_extractors_on_complete_html(self, html_with_all_metadata: str) -> None:
         """Test all extractors on HTML with all metadata types."""
         soup = BeautifulSoup(html_with_all_metadata, "html.parser")
 
@@ -1116,5 +1094,5 @@ class TestMetadataExtractorIntegration:
 
         # BeautifulSoup decodes HTML entities
         assert plain_title == "Title with & ampersand <tags>"
-        assert plain_desc == 'Description with "quotes" and \'apostrophes\''
+        assert plain_desc == "Description with \"quotes\" and 'apostrophes'"
         assert og_title == "OG with émojis 🎉 and ümlaut"

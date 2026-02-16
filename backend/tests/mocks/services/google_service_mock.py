@@ -260,13 +260,15 @@ class MockQuery:
         row_limit = self.body.get("rowLimit", 1000)
 
         for i in range(min(10, row_limit)):
-            rows.append({
-                "keys": [f"keyword_{i}"],
-                "clicks": random.randint(100, 1000),
-                "impressions": random.randint(5000, 50000),
-                "ctr": round(random.uniform(1.0, 5.0), 4),
-                "position": round(random.uniform(5.0, 20.0), 1),
-            })
+            rows.append(
+                {
+                    "keys": [f"keyword_{i}"],
+                    "clicks": random.randint(100, 1000),
+                    "impressions": random.randint(5000, 50000),
+                    "ctr": round(random.uniform(1.0, 5.0), 4),
+                    "position": round(random.uniform(5.0, 20.0), 1),
+                }
+            )
 
         return {
             "rows": rows,

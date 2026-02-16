@@ -374,9 +374,7 @@ def serp_service_with_default_response() -> Generator[SerpService]:
             assert len(result.organic_results) == 10
     """
     with respx.mock:
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(200, json=make_serp_search_response())
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(200, json=make_serp_search_response()))
         yield SerpService(api_key="test-api-key", mock=False)
 
 
@@ -439,9 +437,7 @@ def semrush_service_with_default_response() -> Generator[SemrushService]:
             assert len(result.data) == 5
     """
     with respx.mock:
-        respx.get(SEMRUSH_API_URL).mock(
-            return_value=httpx.Response(200, text=make_semrush_keyword_csv_response())
-        )
+        respx.get(SEMRUSH_API_URL).mock(return_value=httpx.Response(200, text=make_semrush_keyword_csv_response()))
         yield SemrushService(api_key="test-api-key", mock=False)
 
 
@@ -530,9 +526,7 @@ def firecrawl_service_with_default_response(
             assert result["success"] is True
     """
     with respx.mock:
-        respx.post(FIRECRAWL_API_URL).mock(
-            return_value=httpx.Response(200, json=firecrawl_api_response)
-        )
+        respx.post(FIRECRAWL_API_URL).mock(return_value=httpx.Response(200, json=firecrawl_api_response))
         yield FirecrawlService(api_key="test-api-key", mock=False)
 
 

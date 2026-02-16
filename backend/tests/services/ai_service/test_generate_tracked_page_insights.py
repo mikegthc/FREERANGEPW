@@ -31,15 +31,11 @@ class TestGenerateTrackedPageInsightsSuccess:
         respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(
             return_value=httpx.Response(
                 200,
-                json=make_chat_completion_response(
-                    content="## Content Analysis\n- Good structure\n- Clear headings"
-                ),
+                json=make_chat_completion_response(content="## Content Analysis\n- Good structure\n- Clear headings"),
             )
         )
 
-        result = await ai_service_real_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_real_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert result.error is None
         assert result.insights["language"] == "en"
@@ -63,9 +59,7 @@ class TestGenerateTrackedPageInsightsSuccess:
         respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(
             return_value=httpx.Response(
                 200,
-                json=make_chat_completion_response(
-                    content="## Content Analysis\n- Good structure"
-                ),
+                json=make_chat_completion_response(content="## Content Analysis\n- Good structure"),
             )
         )
 
@@ -90,9 +84,7 @@ class TestGenerateTrackedPageInsightsSuccess:
             )
         )
 
-        result = await ai_service_real_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_real_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert result.insights["summary"] == expected_content
 
@@ -107,9 +99,7 @@ class TestGenerateTrackedPageInsightsMockMode:
         sample_tracked_page_insight_request: TrackedPageInsightRequest,
     ) -> None:
         """Test that mock mode returns predefined insights."""
-        result = await ai_service_mock_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_mock_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert result.error is None
         assert result.insights["language"] == "en"
@@ -122,9 +112,7 @@ class TestGenerateTrackedPageInsightsMockMode:
         sample_tracked_page_insight_request: TrackedPageInsightRequest,
     ) -> None:
         """Test that mock response contains technical_issues."""
-        result = await ai_service_mock_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_mock_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert "analysis" in result.insights
         assert "technical_issues" in result.insights["analysis"]
@@ -141,9 +129,7 @@ class TestGenerateTrackedPageInsightsMockMode:
         sample_tracked_page_insight_request: TrackedPageInsightRequest,
     ) -> None:
         """Test that mock response contains content_assessment."""
-        result = await ai_service_mock_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_mock_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert "content_assessment" in result.insights["analysis"]
         assert "comprehensive" in result.insights["analysis"]["content_assessment"].lower()
@@ -155,9 +141,7 @@ class TestGenerateTrackedPageInsightsMockMode:
         sample_tracked_page_insight_request: TrackedPageInsightRequest,
     ) -> None:
         """Test that mock response contains recommendations."""
-        result = await ai_service_mock_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_mock_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert "recommendations" in result.insights["analysis"]
         assert result.insights["analysis"]["recommendations"] == [
@@ -217,9 +201,7 @@ class TestGenerateTrackedPageInsightsErrorHandling:
             )
         )
 
-        result = await ai_service_real_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_real_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert result.error is not None
         assert "Failed to generate insights" in result.error
@@ -243,9 +225,7 @@ class TestGenerateTrackedPageInsightsErrorHandling:
         )
 
         with pytest.raises(Retry) as exc_info:
-            await ai_service_real_mode.generate_tracked_page_insights(
-                sample_tracked_page_insight_request
-            )
+            await ai_service_real_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert exc_info.value.defer_score == 5000
 
@@ -280,13 +260,9 @@ class TestGenerateTrackedPageInsightsErrorHandling:
             },
         }
 
-        respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(
-            return_value=httpx.Response(200, json=response_data)
-        )
+        respx.post(OPENAI_CHAT_COMPLETIONS_URL).mock(return_value=httpx.Response(200, json=response_data))
 
-        result = await ai_service_real_mode.generate_tracked_page_insights(
-            sample_tracked_page_insight_request
-        )
+        result = await ai_service_real_mode.generate_tracked_page_insights(sample_tracked_page_insight_request)
 
         assert result.insights["summary"] == ""
         assert result.error is None

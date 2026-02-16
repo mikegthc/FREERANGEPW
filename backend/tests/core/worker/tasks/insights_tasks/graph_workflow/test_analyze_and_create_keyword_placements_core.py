@@ -113,9 +113,7 @@ class TestAnalyzeAndCreateKeywordPlacementsCoreTaskExecution:
             return_value={"status": "completed"},
         ) as mock_execute:
             # Act
-            await analyze_and_create_keyword_placements_core(
-                redis_client, document_id=document_id
-            )
+            await analyze_and_create_keyword_placements_core(redis_client, document_id=document_id)
 
             # Assert
             call_kwargs = mock_execute.call_args.kwargs
@@ -135,9 +133,7 @@ class TestAnalyzeAndCreateKeywordPlacementsCoreTaskExecution:
             return_value={"status": "completed"},
         ) as mock_execute:
             # Act
-            await analyze_and_create_keyword_placements_core(
-                redis_client, document_id=document_id, force=True
-            )
+            await analyze_and_create_keyword_placements_core(redis_client, document_id=document_id, force=True)
 
             # Assert
             call_kwargs = mock_execute.call_args.kwargs
@@ -169,9 +165,7 @@ class TestAnalyzeAndCreateKeywordPlacementsCoreTaskExecution:
             return_value={"status": "completed"},
         ) as mock_execute:
             # Act
-            await analyze_and_create_keyword_placements_core(
-                redis_client, document_id=123, force=force
-            )
+            await analyze_and_create_keyword_placements_core(redis_client, document_id=123, force=force)
 
             # Assert
             call_kwargs = mock_execute.call_args.kwargs
@@ -197,9 +191,7 @@ class TestAnalyzeAndCreateKeywordPlacementsCoreComparisonWithMainEntry:
             return_value={"status": "completed"},
         ) as mock_execute:
             # Act
-            await analyze_and_create_keyword_placements_core(
-                redis_client, document_id=123, force=True
-            )
+            await analyze_and_create_keyword_placements_core(redis_client, document_id=123, force=True)
 
             # Assert
             call_kwargs = mock_execute.call_args.kwargs
@@ -217,9 +209,7 @@ class TestAnalyzeAndCreateKeywordPlacementsCoreComparisonWithMainEntry:
             return_value={"status": "completed"},
         ) as mock_execute:
             # Act
-            await analyze_and_create_keyword_placements_core(
-                redis_client, document_id=123, force=False
-            )
+            await analyze_and_create_keyword_placements_core(redis_client, document_id=123, force=False)
 
             # Assert
             call_kwargs = mock_execute.call_args.kwargs

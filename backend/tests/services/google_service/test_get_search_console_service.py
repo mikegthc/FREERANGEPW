@@ -19,9 +19,7 @@ class TestGetSearchConsoleServiceNoCredentials:
         mock_settings.GSC_CREDENTIALS = None
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch("src.app.services.google_service.os.getenv", return_value=None),
         ):
             service = GoogleService(worker_ctx=None)
@@ -36,9 +34,7 @@ class TestGetSearchConsoleServiceNoCredentials:
         mock_settings.GSC_CREDENTIALS = ""
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch("src.app.services.google_service.os.getenv", return_value=None),
         ):
             service = GoogleService(worker_ctx=None)
@@ -51,9 +47,7 @@ class TestGetSearchConsoleServiceSuccess:
     """Tests for successful service initialization."""
 
     @pytest.mark.asyncio
-    async def test_valid_credentials_returns_service(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_valid_credentials_returns_service(self, valid_gsc_credentials: str) -> None:
         """Returns service object when credentials are valid."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
@@ -62,9 +56,7 @@ class TestGetSearchConsoleServiceSuccess:
         mock_credentials.with_subject.return_value = mock_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 return_value=mock_credentials,
@@ -80,9 +72,7 @@ class TestGetSearchConsoleServiceSuccess:
         assert result is mock_service
 
     @pytest.mark.asyncio
-    async def test_credentials_decoded_with_correct_scopes(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_credentials_decoded_with_correct_scopes(self, valid_gsc_credentials: str) -> None:
         """Credentials are created with correct scopes."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
@@ -90,9 +80,7 @@ class TestGetSearchConsoleServiceSuccess:
         mock_credentials.with_subject.return_value = mock_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 return_value=mock_credentials,
@@ -123,9 +111,7 @@ class TestGetSearchConsoleServiceSuccess:
         mock_credentials.with_subject.return_value = mock_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 return_value=mock_credentials,
@@ -144,9 +130,7 @@ class TestGetSearchConsoleServiceSuccess:
         assert call_args["client_email"] == valid_gsc_credentials_dict["client_email"]
 
     @pytest.mark.asyncio
-    async def test_service_built_with_correct_params(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_service_built_with_correct_params(self, valid_gsc_credentials: str) -> None:
         """Build is called with correct service name and version."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
@@ -154,9 +138,7 @@ class TestGetSearchConsoleServiceSuccess:
         mock_credentials.with_subject.return_value = mock_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 return_value=mock_credentials,
@@ -177,9 +159,7 @@ class TestGetSearchConsoleServiceSuccess:
         )
 
     @pytest.mark.asyncio
-    async def test_credentials_delegated_to_correct_subject(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_credentials_delegated_to_correct_subject(self, valid_gsc_credentials: str) -> None:
         """Credentials are delegated with correct subject email."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
@@ -187,9 +167,7 @@ class TestGetSearchConsoleServiceSuccess:
         mock_credentials.with_subject.return_value = mock_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 return_value=mock_credentials,
@@ -209,16 +187,12 @@ class TestGetSearchConsoleServiceErrors:
     """Tests for error handling."""
 
     @pytest.mark.asyncio
-    async def test_invalid_json_credentials_returns_none(
-        self, invalid_json_credentials: str
-    ) -> None:
+    async def test_invalid_json_credentials_returns_none(self, invalid_json_credentials: str) -> None:
         """Returns None when credentials are not valid JSON."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = invalid_json_credentials
 
-        with patch(
-            "src.app.core.config.settings", mock_settings
-        ):
+        with patch("src.app.core.config.settings", mock_settings):
             service = GoogleService(worker_ctx=None)
             result = await service.get_search_console_service()
 
@@ -230,26 +204,20 @@ class TestGetSearchConsoleServiceErrors:
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = "not-valid-base64!!!"
 
-        with patch(
-            "src.app.core.config.settings", mock_settings
-        ):
+        with patch("src.app.core.config.settings", mock_settings):
             service = GoogleService(worker_ctx=None)
             result = await service.get_search_console_service()
 
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_value_error_from_credentials_returns_none(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_value_error_from_credentials_returns_none(self, valid_gsc_credentials: str) -> None:
         """Returns None when from_service_account_info raises ValueError."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 side_effect=ValueError("Invalid credentials"),
@@ -261,17 +229,13 @@ class TestGetSearchConsoleServiceErrors:
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_type_error_from_credentials_returns_none(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_type_error_from_credentials_returns_none(self, valid_gsc_credentials: str) -> None:
         """Returns None when from_service_account_info raises TypeError."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 side_effect=TypeError("Wrong type"),
@@ -283,9 +247,7 @@ class TestGetSearchConsoleServiceErrors:
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_generic_exception_returns_none(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_generic_exception_returns_none(self, valid_gsc_credentials: str) -> None:
         """Returns None when an unexpected exception occurs."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
@@ -293,9 +255,7 @@ class TestGetSearchConsoleServiceErrors:
         mock_credentials.with_subject.return_value = mock_credentials
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.service_account.Credentials.from_service_account_info",
                 return_value=mock_credentials,
@@ -319,9 +279,7 @@ class TestGetSearchConsoleServiceErrors:
         mock_settings.GSC_CREDENTIALS = valid_gsc_credentials
         worker_ctx: dict[str, Any] = {"gsc_circuit": open_circuit_breaker}
 
-        with patch(
-            "src.app.core.config.settings", mock_settings
-        ):
+        with patch("src.app.core.config.settings", mock_settings):
             service = GoogleService(worker_ctx=worker_ctx)
             result = await service.get_search_console_service()
 
@@ -332,9 +290,7 @@ class TestGetSearchConsoleServiceEnvFallback:
     """Tests for environment variable fallback."""
 
     @pytest.mark.asyncio
-    async def test_uses_env_var_when_settings_none(
-        self, valid_gsc_credentials: str
-    ) -> None:
+    async def test_uses_env_var_when_settings_none(self, valid_gsc_credentials: str) -> None:
         """Falls back to environment variable when settings is None."""
         mock_settings = MagicMock()
         mock_settings.GSC_CREDENTIALS = None
@@ -343,9 +299,7 @@ class TestGetSearchConsoleServiceEnvFallback:
         mock_service = MagicMock()
 
         with (
-            patch(
-                "src.app.core.config.settings", mock_settings
-            ),
+            patch("src.app.core.config.settings", mock_settings),
             patch(
                 "src.app.services.google_service.os.getenv",
                 return_value=valid_gsc_credentials,

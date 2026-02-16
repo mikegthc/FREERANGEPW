@@ -75,24 +75,28 @@ class MockSemrushService:
             # Use predefined data if available, otherwise generate random
             if keyword_lower in self.SAMPLE_KEYWORD_DATA:
                 kw_data = self.SAMPLE_KEYWORD_DATA[keyword_lower]
-                data.append({
-                    "keyword": keyword,
-                    "volume": kw_data["volume"],
-                    "kd": kw_data["kd"],
-                    "cpc": kw_data["cpc"],
-                    "intents": kw_data["intent"],
-                    "competition": round(kw_data["kd"] / 100, 2),
-                })
+                data.append(
+                    {
+                        "keyword": keyword,
+                        "volume": kw_data["volume"],
+                        "kd": kw_data["kd"],
+                        "cpc": kw_data["cpc"],
+                        "intents": kw_data["intent"],
+                        "competition": round(kw_data["kd"] / 100, 2),
+                    }
+                )
             else:
                 # Generate realistic random data
-                data.append({
-                    "keyword": keyword,
-                    "volume": random.randint(100, 50000),
-                    "kd": random.randint(20, 90),
-                    "cpc": round(random.uniform(0.5, 30.0), 2),
-                    "intents": random.choice(["00", "01", "10", "11"]),
-                    "competition": round(random.uniform(0.1, 1.0), 2),
-                })
+                data.append(
+                    {
+                        "keyword": keyword,
+                        "volume": random.randint(100, 50000),
+                        "kd": random.randint(20, 90),
+                        "cpc": round(random.uniform(0.5, 30.0), 2),
+                        "intents": random.choice(["00", "01", "10", "11"]),
+                        "competition": round(random.uniform(0.1, 1.0), 2),
+                    }
+                )
 
         return {
             "data": data,
@@ -144,13 +148,15 @@ class MockSemrushService:
         # Add metrics to each
         data = []
         for kw in related:
-            data.append({
-                "keyword": kw,
-                "volume": random.randint(500, 30000),
-                "kd": random.randint(30, 80),
-                "cpc": round(random.uniform(1.0, 25.0), 2),
-                "intents": random.choice(["00", "01", "10", "11"]),
-            })
+            data.append(
+                {
+                    "keyword": kw,
+                    "volume": random.randint(500, 30000),
+                    "kd": random.randint(30, 80),
+                    "cpc": round(random.uniform(1.0, 25.0), 2),
+                    "intents": random.choice(["00", "01", "10", "11"]),
+                }
+            )
 
         return {
             "data": data,
@@ -194,13 +200,15 @@ class MockSemrushService:
 
         data = []
         for question in questions:
-            data.append({
-                "keyword": question,
-                "volume": random.randint(100, 10000),
-                "kd": random.randint(20, 60),
-                "cpc": round(random.uniform(0.5, 15.0), 2),
-                "intents": "00",  # Questions are typically informational
-            })
+            data.append(
+                {
+                    "keyword": question,
+                    "volume": random.randint(100, 10000),
+                    "kd": random.randint(20, 60),
+                    "cpc": round(random.uniform(0.5, 15.0), 2),
+                    "intents": "00",  # Questions are typically informational
+                }
+            )
 
         return {
             "data": data,
@@ -232,16 +240,18 @@ class MockSemrushService:
 
         for i, kw in enumerate(keywords[:limit]):
             kw_data = self.SAMPLE_KEYWORD_DATA[kw]
-            data.append({
-                "keyword": kw,
-                "position": random.randint(1, 50),
-                "volume": kw_data["volume"],
-                "kd": kw_data["kd"],
-                "cpc": kw_data["cpc"],
-                "url": f"https://{domain}/{kw.replace(' ', '-')}",
-                "traffic": random.randint(100, 5000),
-                "traffic_percent": round(random.uniform(0.1, 5.0), 2),
-            })
+            data.append(
+                {
+                    "keyword": kw,
+                    "position": random.randint(1, 50),
+                    "volume": kw_data["volume"],
+                    "kd": kw_data["kd"],
+                    "cpc": kw_data["cpc"],
+                    "url": f"https://{domain}/{kw.replace(' ', '-')}",
+                    "traffic": random.randint(100, 5000),
+                    "traffic_percent": round(random.uniform(0.1, 5.0), 2),
+                }
+            )
 
         return {
             "data": data,

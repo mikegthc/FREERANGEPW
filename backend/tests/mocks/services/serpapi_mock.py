@@ -157,7 +157,7 @@ class MockSerpService:
         Returns:
             Dict containing organic_results and metadata
         """
-        results = self.MOCK_ORGANIC_RESULTS[:min(num_results, 10)]
+        results = self.MOCK_ORGANIC_RESULTS[: min(num_results, 10)]
 
         # Customize titles/snippets with the query
         customized_results = []
@@ -176,12 +176,8 @@ class MockSerpService:
                 "country": country_code,
                 "language": language_code,
             },
-            "people_also_ask": random.sample(
-                self.MOCK_PAA_QUESTIONS, min(4, len(self.MOCK_PAA_QUESTIONS))
-            ),
-            "related_searches": random.sample(
-                self.MOCK_RELATED_SEARCHES, min(6, len(self.MOCK_RELATED_SEARCHES))
-            ),
+            "people_also_ask": random.sample(self.MOCK_PAA_QUESTIONS, min(4, len(self.MOCK_PAA_QUESTIONS))),
+            "related_searches": random.sample(self.MOCK_RELATED_SEARCHES, min(6, len(self.MOCK_RELATED_SEARCHES))),
         }
 
     async def get_google_autocomplete_suggestions(

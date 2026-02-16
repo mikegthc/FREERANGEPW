@@ -180,9 +180,7 @@ class TestProcessPerformanceInsightsCoreSuccessPath:
                 new_callable=AsyncMock,
                 return_value={"status": "done"},
             ),
-            patch(
-                f"{MODULE_PATH}.get_deterministic_job_id", return_value="job-123"
-            ) as mock_get_job_id,
+            patch(f"{MODULE_PATH}.get_deterministic_job_id", return_value="job-123") as mock_get_job_id,
         ):
             mock_cb = MagicMock()
             mock_cb.execute = AsyncMock(return_value=mock_performance_metrics)
@@ -207,9 +205,7 @@ class TestProcessPerformanceInsightsCoreErrorHandling:
 
         with patch(f"{MODULE_PATH}.CircuitBreaker") as mock_cb_class:
             mock_cb = MagicMock()
-            mock_cb.execute = AsyncMock(
-                side_effect=Exception("CircuitBreakerOpen: Service unavailable")
-            )
+            mock_cb.execute = AsyncMock(side_effect=Exception("CircuitBreakerOpen: Service unavailable"))
             mock_cb_class.return_value = mock_cb
 
             result = await process_performance_insights_core(arq_redis, document_id)

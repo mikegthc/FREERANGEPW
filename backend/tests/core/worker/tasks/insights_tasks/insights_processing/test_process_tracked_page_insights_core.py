@@ -252,10 +252,7 @@ class TestProcessTrackedPageInsightsCoreArqJobEnqueue:
             await process_tracked_page_insights_core(redis_client, document_id)
 
             assert len(captured_calls) == 3
-            assert all(
-                call["job_func_name"] == "generate_tracked_page_ai_insights"
-                for call in captured_calls
-            )
+            assert all(call["job_func_name"] == "generate_tracked_page_ai_insights" for call in captured_calls)
 
     async def test_passes_tracked_page_id_in_job_args(
         self,
@@ -315,9 +312,7 @@ class TestProcessTrackedPageInsightsCoreErrorHandling:
 
         with patch(f"{MODULE_PATH}.CircuitBreaker") as mock_cb_class:
             mock_cb = MagicMock()
-            mock_cb.execute = AsyncMock(
-                side_effect=Exception("CircuitBreakerOpen: Service unavailable")
-            )
+            mock_cb.execute = AsyncMock(side_effect=Exception("CircuitBreakerOpen: Service unavailable"))
             mock_cb_class.return_value = mock_cb
 
             result = await process_tracked_page_insights_core(redis_client, document_id)

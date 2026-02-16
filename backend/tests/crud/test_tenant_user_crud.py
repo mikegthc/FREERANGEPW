@@ -34,9 +34,7 @@ class TestTenantUserCRUD:
         db_session.add(tenant_user)
         await db_session.commit()
 
-        result = await crud_tenant_users.get_tenant_user(
-            db_session, user_id=test_user.id, tenant_id=test_tenant.id
-        )
+        result = await crud_tenant_users.get_tenant_user(db_session, user_id=test_user.id, tenant_id=test_tenant.id)
 
         assert result is not None
         assert result.user_id == test_user.id
@@ -48,9 +46,7 @@ class TestTenantUserCRUD:
         db_session: AsyncSession,
     ):
         """Test that getting a non-existent tenant_user returns None."""
-        result = await crud_tenant_users.get_tenant_user(
-            db_session, user_id=0, tenant_id=0
-        )
+        result = await crud_tenant_users.get_tenant_user(db_session, user_id=0, tenant_id=0)
 
         assert result is None
 
@@ -71,9 +67,7 @@ class TestTenantUserCRUD:
         await db_session.commit()
         await db_session.refresh(tenant_user)
 
-        result = await crud_tenant_users.get_tenant_user(
-            db_session, user_id=test_user.id, tenant_id=test_tenant.id
-        )
+        result = await crud_tenant_users.get_tenant_user(db_session, user_id=test_user.id, tenant_id=test_tenant.id)
 
         assert result is not None
         assert result.is_deleted is True
@@ -103,9 +97,7 @@ class TestTenantUserCRUD:
         await db_session.commit()
         user_ids = {user.id for user in users}
 
-        result = await crud_tenant_users.get_users_by_tenant(
-            db_session, tenant_id=test_tenant.id
-        )
+        result = await crud_tenant_users.get_users_by_tenant(db_session, tenant_id=test_tenant.id)
 
         assert len(result) == 3
         assert all(tu.tenant_id == test_tenant.id for tu in result)
@@ -137,9 +129,7 @@ class TestTenantUserCRUD:
         db_session.add_all([tenant_user1, tenant_user2])
         await db_session.commit()
 
-        result = await crud_tenant_users.get_users_by_tenant(
-            db_session, tenant_id=test_tenant.id
-        )
+        result = await crud_tenant_users.get_users_by_tenant(db_session, tenant_id=test_tenant.id)
 
         assert len(result) == 1
         assert result[0].user_id == user1.id
@@ -162,9 +152,7 @@ class TestTenantUserCRUD:
             db_session.add(tenant_user)
         await db_session.commit()
 
-        result = await crud_tenant_users.get_users_by_tenant(
-            db_session, tenant_id=test_tenant.id, skip=2, limit=2
-        )
+        result = await crud_tenant_users.get_users_by_tenant(db_session, tenant_id=test_tenant.id, skip=2, limit=2)
 
         assert len(result) == 2
 
@@ -173,9 +161,7 @@ class TestTenantUserCRUD:
         db_session: AsyncSession,
     ):
         """Test that non-existent tenant returns empty list."""
-        result = await crud_tenant_users.get_users_by_tenant(
-            db_session, tenant_id=0
-        )
+        result = await crud_tenant_users.get_users_by_tenant(db_session, tenant_id=0)
 
         assert result == []
 
@@ -200,9 +186,7 @@ class TestTenantUserCRUD:
             db_session.add(tenant_user)
         await db_session.commit()
 
-        result = await crud_tenant_users.get_tenants_by_user(
-            db_session, user_id=test_user.id
-        )
+        result = await crud_tenant_users.get_tenants_by_user(db_session, user_id=test_user.id)
 
         assert len(result) == 3
         assert all(tu.user_id == test_user.id for tu in result)
@@ -244,9 +228,7 @@ class TestTenantUserCRUD:
         db_session.add_all([tenant_user1, tenant_user2, tenant_user3])
         await db_session.commit()
 
-        result = await crud_tenant_users.get_tenants_by_user(
-            db_session, user_id=test_user.id
-        )
+        result = await crud_tenant_users.get_tenants_by_user(db_session, user_id=test_user.id)
 
         assert len(result) == 2
         assert {tu.tenant_id for tu in result} == {tenant1.id, tenant2.id}
@@ -269,9 +251,7 @@ class TestTenantUserCRUD:
             db_session.add(tenant_user)
         await db_session.commit()
 
-        result = await crud_tenant_users.get_tenants_by_user(
-            db_session, user_id=test_user.id, skip=2, limit=2
-        )
+        result = await crud_tenant_users.get_tenants_by_user(db_session, user_id=test_user.id, skip=2, limit=2)
 
         assert len(result) == 2
 
@@ -280,9 +260,7 @@ class TestTenantUserCRUD:
         db_session: AsyncSession,
     ):
         """Test that non-existent user returns empty list."""
-        result = await crud_tenant_users.get_tenants_by_user(
-            db_session, user_id=0
-        )
+        result = await crud_tenant_users.get_tenants_by_user(db_session, user_id=0)
 
         assert result == []
 
@@ -301,9 +279,7 @@ class TestTenantUserCRUD:
             role="admin",
         )
 
-        result = await crud_tenant_users.create_tenant_user(
-            db_session, obj_in=create_data
-        )
+        result = await crud_tenant_users.create_tenant_user(db_session, obj_in=create_data)
 
         assert result is not None
         assert result.id is not None
@@ -324,9 +300,7 @@ class TestTenantUserCRUD:
             "role": "member",
         }
 
-        result = await crud_tenant_users.create_tenant_user(
-            db_session, obj_in=create_data
-        )
+        result = await crud_tenant_users.create_tenant_user(db_session, obj_in=create_data)
 
         assert result is not None
         assert result.id is not None

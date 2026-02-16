@@ -107,9 +107,7 @@ class TestBriefCRUD:
 
         update_data = BriefUpdate(title="Updated Title")
 
-        updated = await crud_briefs.update(
-            db_session, db_obj=test_brief, obj_in=update_data
-        )
+        updated = await crud_briefs.update(db_session, db_obj=test_brief, obj_in=update_data)
 
         assert updated.title == "Updated Title"
         assert updated.id == test_brief.id
@@ -160,9 +158,7 @@ class TestBriefCRUD:
         await db_session.commit()
 
         # Get briefs for tenant1
-        tenant1_briefs = await crud_briefs.get_by_tenant(
-            db_session, tenant_id=tenant1.id
-        )
+        tenant1_briefs = await crud_briefs.get_by_tenant(db_session, tenant_id=tenant1.id)
 
         assert len(tenant1_briefs) == 3
         assert all(b.tenant_id == tenant1.id for b in tenant1_briefs)
@@ -227,9 +223,7 @@ class TestBriefCRUD:
         db_session.add_all([brief1, brief2, brief3])
         await db_session.commit()
 
-        all_briefs = await crud_briefs.get_multi_by_owner(
-            db_session, owner_id=test_user.id
-        )
+        all_briefs = await crud_briefs.get_multi_by_owner(db_session, owner_id=test_user.id)
 
         assert len(all_briefs) == 2
 
@@ -259,9 +253,7 @@ class TestBriefCRUD:
         db_session.add(brief)
         await db_session.commit()
 
-        weights = await crud_briefs.get_keyword_scoring_weights(
-            db_session, brief_id=brief.id
-        )
+        weights = await crud_briefs.get_keyword_scoring_weights(db_session, brief_id=brief.id)
 
         assert weights == settings.KEYWORD_SCORING_WEIGHTS
 
@@ -281,9 +273,7 @@ class TestBriefCRUD:
         db_session.add(brief)
         await db_session.commit()
 
-        weights = await crud_briefs.get_keyword_scoring_weights(
-            db_session, brief_id=brief.id
-        )
+        weights = await crud_briefs.get_keyword_scoring_weights(db_session, brief_id=brief.id)
 
         # Should return normalized default weights
         expected = settings.KEYWORD_SCORING_WEIGHTS
@@ -306,8 +296,6 @@ class TestBriefCRUD:
         db_session.add(brief)
         await db_session.commit()
 
-        weights = await crud_briefs.get_keyword_scoring_weights(
-            db_session, brief_id=brief.id
-        )
+        weights = await crud_briefs.get_keyword_scoring_weights(db_session, brief_id=brief.id)
 
         assert weights == custom_weights

@@ -112,9 +112,7 @@ class TestProjectCRUD:
         await crud_projects.delete(db_session, id=project.id)
 
         # Should find it with include_deleted=True
-        result = await crud_projects.get(
-            db_session, id=project.id, include_deleted=True
-        )
+        result = await crud_projects.get(db_session, id=project.id, include_deleted=True)
         assert result is not None
         assert result.id == project.id
         assert result.is_deleted is True
@@ -180,9 +178,7 @@ class TestProjectCRUD:
         """Test updating a project with Pydantic schema."""
         update_data = ProjectUpdate(title="Updated Title")
 
-        updated = await crud_projects.update(
-            db_session, db_obj=test_project, obj_in=update_data
-        )
+        updated = await crud_projects.update(db_session, db_obj=test_project, obj_in=update_data)
 
         assert updated.title == "Updated Title"
         assert updated.id == test_project.id
@@ -195,9 +191,7 @@ class TestProjectCRUD:
         """Test updating a project with dict input."""
         update_data = {"title": "Dict Updated Title", "description": "New description"}
 
-        updated = await crud_projects.update(
-            db_session, db_obj=test_project, obj_in=update_data
-        )
+        updated = await crud_projects.update(db_session, db_obj=test_project, obj_in=update_data)
 
         assert updated.title == "Dict Updated Title"
         assert updated.description == "New description"
@@ -245,9 +239,7 @@ class TestProjectCRUD:
         await crud_projects.delete(db_session, id=project_id, hard_delete=True)
 
         # Should not find even with include_deleted
-        result = await crud_projects.get(
-            db_session, id=project_id, include_deleted=True
-        )
+        result = await crud_projects.get(db_session, id=project_id, include_deleted=True)
         assert result is None
 
     async def test_exists_true(
@@ -312,9 +304,7 @@ class TestProjectCRUD:
         test_project: Project,
     ) -> None:
         """Test get_document_histograms returns empty histogram for project without documents."""
-        result = await crud_projects.get_document_histograms(
-            db_session, [test_project.id]
-        )
+        result = await crud_projects.get_document_histograms(db_session, [test_project.id])
 
         # Project exists but has no documents, so no entry in histogram
         assert test_project.id not in result or result.get(test_project.id) == {}
@@ -437,9 +427,7 @@ class TestProjectCRUD:
         await db_session.commit()
 
         # Get histogram with include_deleted=True
-        result = await crud_projects.get_document_histograms(
-            db_session, [project.id], include_deleted=True
-        )
+        result = await crud_projects.get_document_histograms(db_session, [project.id], include_deleted=True)
 
         assert result[project.id][DocumentType.BRIEF] == 2
 
@@ -573,9 +561,7 @@ class TestProjectCRUD:
         await db_session.commit()
 
         # Get histograms for both projects
-        result = await crud_projects.get_document_histograms(
-            db_session, [project1.id, project2.id]
-        )
+        result = await crud_projects.get_document_histograms(db_session, [project1.id, project2.id])
 
         assert project1.id in result
         assert project2.id in result

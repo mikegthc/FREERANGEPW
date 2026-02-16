@@ -5,12 +5,14 @@ KeywordAnalysis, CompetitorAnalysis, and ContentOptimization.
 """
 
 from datetime import datetime, timedelta
+
 import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.app.core.utils.common import get_n_lexorank
+from src.app.models.enums import DocumentType
 from src.app.models.seo import (
     Brief,
     CompetitorAnalysis,
@@ -25,6 +27,7 @@ from src.app.models.user import User
 from tests.factories import (
     CompetitorAnalysisFactory,
     ContentOptimizationFactory,
+    DocumentRelationFactory,
     KeywordAnalysisFactory,
     PerformanceMetricsFactory,
     ProjectFactory,
@@ -39,9 +42,7 @@ from tests.factories.seo import (
 
 
 @pytest_asyncio.fixture
-async def test_keyword_analysis(
-    db_session: AsyncSession, test_tenant: Tenant, test_user: User
-) -> KeywordAnalysis:
+async def test_keyword_analysis(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> KeywordAnalysis:
     """Create a test KeywordAnalysis document.
 
     Returns a KeywordAnalysis instance for standalone keyword research.
@@ -75,9 +76,7 @@ async def test_competitor_analysis(
 
 
 @pytest_asyncio.fixture
-async def test_tracked_page(
-    db_session: AsyncSession, test_tenant: Tenant
-) -> TrackedPage:
+async def test_tracked_page(db_session: AsyncSession, test_tenant: Tenant) -> TrackedPage:
     """Create a test TrackedPage.
 
     Returns a TrackedPage instance for page monitoring.
@@ -92,9 +91,7 @@ async def test_tracked_page(
 
 
 @pytest_asyncio.fixture
-async def test_project(
-    db_session: AsyncSession, test_tenant: Tenant, test_user: User
-) -> Project:
+async def test_project(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> Project:
     """Create a test Project.
 
     Returns a Project instance for organizing documents.
@@ -120,11 +117,19 @@ async def test_content_optimization(
     content_optimization: ContentOptimization = ContentOptimizationFactory.build(
         tenant=test_tenant,
         created_by=test_user,
-        brief=test_brief,
         title=test_brief.title,
         description=test_brief.description,
     )
     db_session.add(content_optimization)
+    await db_session.commit()
+
+    # Create DocumentRelation linking CO → Brief
+    relation = DocumentRelationFactory.build(
+        source_document=content_optimization,
+        target_document=test_brief,
+        relation_type=DocumentType.BRIEF,
+    )
+    db_session.add(relation)
     await db_session.commit()
     await db_session.refresh(content_optimization)
     return content_optimization
@@ -141,11 +146,19 @@ async def test_content_optimization_with_page_contents(
     content_optimization = ContentOptimizationFactory.build(
         tenant=test_tenant,
         created_by=test_user,
-        brief=test_brief,
         title=test_brief.title,
         description=test_brief.description,
     )
     db_session.add(content_optimization)
+    await db_session.commit()
+
+    # Create DocumentRelation linking CO → Brief
+    relation = DocumentRelationFactory.build(
+        source_document=content_optimization,
+        target_document=test_brief,
+        relation_type=DocumentType.BRIEF,
+    )
+    db_session.add(relation)
     await db_session.commit()
     await db_session.refresh(content_optimization)
 
@@ -173,9 +186,7 @@ async def test_content_optimization_with_page_contents(
 
 
 @pytest_asyncio.fixture
-async def test_brief_with_snapshot(
-    db_session: AsyncSession, test_tenant: Tenant, test_user: User
-) -> Brief:
+async def test_brief_with_snapshot(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> Brief:
     """Create a Brief with TrackedPage, PageSnapshot, and 5 PageContent items.
 
     This fixture is useful for testing initialize_from_brief functionality.
@@ -233,16 +244,12 @@ async def test_brief_with_snapshot(
 
 
 @pytest_asyncio.fixture
-async def test_performance_metrics(
-    db_session: AsyncSession, test_tracked_page: TrackedPage
-) -> PerformanceMetrics:
+async def test_performance_metrics(db_session: AsyncSession, test_tracked_page: TrackedPage) -> PerformanceMetrics:
     """Create a test PerformanceMetrics instance.
 
     Returns a PerformanceMetrics instance linked to the test_tracked_page.
     """
-    metrics: PerformanceMetrics = PerformanceMetricsFactory.build(
-        tracked_page=test_tracked_page
-    )
+    metrics: PerformanceMetrics = PerformanceMetricsFactory.build(tracked_page=test_tracked_page)
 
     db_session.add(metrics)
     await db_session.commit()

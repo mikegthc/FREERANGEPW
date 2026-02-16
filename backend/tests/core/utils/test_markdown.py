@@ -264,9 +264,7 @@ class TestCleanTableSyntax:
             "triple_br",
         ],
     )
-    def test_collapse_multiple_br_tags(
-        self, input_text: str, expected: str
-    ) -> None:
+    def test_collapse_multiple_br_tags(self, input_text: str, expected: str) -> None:
         """Test collapsing multiple <br> tags in table cells."""
         result = _clean_table_syntax(input_text)
         assert result == expected
@@ -432,9 +430,7 @@ class TestFixHeadings:
         ],
         ids=["h2", "h3", "h1", "h6"],
     )
-    def test_add_space_after_hashes(
-        self, input_text: str, expected: str
-    ) -> None:
+    def test_add_space_after_hashes(self, input_text: str, expected: str) -> None:
         """Test adding space after hash symbols."""
         result = _fix_headings(input_text)
         assert result == expected
@@ -454,9 +450,7 @@ class TestFixHeadings:
         ],
         ids=["double_h2", "double_h3", "triple_h2"],
     )
-    def test_collapse_duplicate_hash_prefixes(
-        self, input_text: str, expected: str
-    ) -> None:
+    def test_collapse_duplicate_hash_prefixes(self, input_text: str, expected: str) -> None:
         """Test collapsing duplicate ATX prefixes."""
         result = _fix_headings(input_text)
         assert result == expected
@@ -535,9 +529,7 @@ class TestNormaliseBullets:
         ],
         ids=["asterisk", "plus", "dash"],
     )
-    def test_unify_bullet_markers(
-        self, input_text: str, expected: str
-    ) -> None:
+    def test_unify_bullet_markers(self, input_text: str, expected: str) -> None:
         """Test that all bullet markers are unified to dash."""
         result = _normalise_bullets(input_text)
         # Normalize whitespace at end

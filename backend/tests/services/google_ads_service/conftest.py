@@ -292,10 +292,7 @@ def make_historical_metrics_response(
         ]
 
     response = MagicMock()
-    response.results = [
-        make_historical_metrics_result(text=kw, avg_monthly_searches=vol)
-        for kw, vol in keywords
-    ]
+    response.results = [make_historical_metrics_result(text=kw, avg_monthly_searches=vol) for kw, vol in keywords]
     return response
 
 

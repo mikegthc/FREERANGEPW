@@ -50,9 +50,7 @@ class TestSearchSuccess:
         sample_serp_request: SerpApiRequest,
     ) -> None:
         """Test that search sends correct parameters to SerpAPI."""
-        route = respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(200, json=make_serp_search_response())
-        )
+        route = respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(200, json=make_serp_search_response()))
 
         await serp_service_real_mode.search(sample_serp_request)
 
@@ -109,9 +107,7 @@ class TestSearchSuccess:
         """Test that search stores the raw API response."""
         response_data = make_serp_search_response()
 
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(200, json=response_data)
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(200, json=response_data))
 
         result = await serp_service_real_mode.search(sample_serp_request)
 
@@ -166,9 +162,7 @@ class TestSearchRetryLogic:
         sample_serp_request: SerpApiRequest,
     ) -> None:
         """Test that 429 rate limit response raises Retry."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(429, json={"error": "Rate limit exceeded"})
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(429, json={"error": "Rate limit exceeded"}))
 
         with pytest.raises(Retry):
             await serp_service_real_mode.search(sample_serp_request)
@@ -181,9 +175,7 @@ class TestSearchRetryLogic:
         sample_serp_request: SerpApiRequest,
     ) -> None:
         """Test that 503 service unavailable response raises Retry."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(503, json={"error": "Service unavailable"})
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(503, json={"error": "Service unavailable"}))
 
         with pytest.raises(Retry):
             await serp_service_real_mode.search(sample_serp_request)
@@ -196,9 +188,7 @@ class TestSearchRetryLogic:
         sample_serp_request: SerpApiRequest,
     ) -> None:
         """Test that timeout exception returns error response (wrapped by circuit breaker)."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
+        respx.get(SERPAPI_BASE_URL).mock(side_effect=httpx.TimeoutException("Request timed out"))
 
         result = await serp_service_real_mode.search(sample_serp_request)
 
@@ -213,9 +203,7 @@ class TestSearchRetryLogic:
         sample_serp_request: SerpApiRequest,
     ) -> None:
         """Test that connection error returns error response (wrapped by circuit breaker)."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
+        respx.get(SERPAPI_BASE_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
 
         result = await serp_service_real_mode.search(sample_serp_request)
 
@@ -291,9 +279,7 @@ class TestSearchErrorHandling:
         sample_serp_request: SerpApiRequest,
     ) -> None:
         """Test that non-retryable HTTP error returns error response."""
-        respx.get(SERPAPI_BASE_URL).mock(
-            return_value=httpx.Response(400, json={"error": "Bad request"})
-        )
+        respx.get(SERPAPI_BASE_URL).mock(return_value=httpx.Response(400, json={"error": "Bad request"}))
 
         result = await serp_service_real_mode.search(sample_serp_request)
 

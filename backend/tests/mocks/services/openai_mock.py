@@ -236,13 +236,12 @@ class MockAIService:
     def _generate_keyword_extraction_response(self) -> str:
         """Generate mock keyword extraction response."""
         keywords = random.sample(self.SAMPLE_KEYWORDS, random.randint(8, 15))
-        return json.dumps({
-            "keywords": [
-                {"text": kw, "relevance": round(random.uniform(0.5, 1.0), 2)}
-                for kw in keywords
-            ],
-            "primary_keyword": keywords[0] if keywords else None,
-        })
+        return json.dumps(
+            {
+                "keywords": [{"text": kw, "relevance": round(random.uniform(0.5, 1.0), 2)} for kw in keywords],
+                "primary_keyword": keywords[0] if keywords else None,
+            }
+        )
 
     def _generate_competitor_analysis_response(self) -> str:
         """Generate mock competitor analysis response."""
@@ -275,13 +274,15 @@ class MockAIService:
 
     def _generate_json_response(self) -> str:
         """Generate mock JSON response."""
-        return json.dumps({
-            "status": "success",
-            "data": {
-                "score": random.randint(60, 95),
-                "recommendations": random.sample(self.SAMPLE_INSIGHTS, 3),
-            },
-        })
+        return json.dumps(
+            {
+                "status": "success",
+                "data": {
+                    "score": random.randint(60, 95),
+                    "recommendations": random.sample(self.SAMPLE_INSIGHTS, 3),
+                },
+            }
+        )
 
     def _generate_generic_response(self) -> str:
         """Generate generic mock response."""

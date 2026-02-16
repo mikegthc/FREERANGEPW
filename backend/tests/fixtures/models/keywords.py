@@ -43,9 +43,7 @@ async def test_keywords(db_session: AsyncSession) -> list[Keyword]:
 
 
 @pytest_asyncio.fixture
-async def test_brief_keyword(
-    db_session: AsyncSession, test_brief: Brief, test_keyword: Keyword
-) -> BriefKeyword:
+async def test_brief_keyword(db_session: AsyncSession, test_brief: Brief, test_keyword: Keyword) -> BriefKeyword:
     """Create a test BriefKeyword.
 
     Returns a BriefKeyword linking test_brief to test_keyword.
@@ -61,9 +59,7 @@ async def test_brief_keyword(
 
 
 @pytest_asyncio.fixture
-async def test_focus_keyword(
-    db_session: AsyncSession, test_brief: Brief
-) -> BriefKeyword:
+async def test_focus_keyword(db_session: AsyncSession, test_brief: Brief) -> BriefKeyword:
     """Create a focus keyword for a Brief.
 
     Returns a BriefKeyword marked as the primary/focus keyword.
@@ -152,9 +148,7 @@ async def test_brief_with_multiple_keywords(
 
 
 @pytest_asyncio.fixture
-async def brief_keyword_with_competitor_usage(
-    db_session: AsyncSession, test_brief: Brief
-) -> BriefKeyword:
+async def brief_keyword_with_competitor_usage(db_session: AsyncSession, test_brief: Brief) -> BriefKeyword:
     """Create a BriefKeyword with competitor_usage data for gap testing.
 
     Returns a BriefKeyword with competitor_usage showing a gap (domestic_usage=0 but competitors have usage).

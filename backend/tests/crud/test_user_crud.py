@@ -161,9 +161,7 @@ class TestUserCRUDGetByEmail:
         db_session: AsyncSession,
     ):
         """Test that get_by_email() returns None for nonexistent email."""
-        result = await crud_users.get_by_email(
-            db_session, email="nonexistent@example.com"
-        )
+        result = await crud_users.get_by_email(db_session, email="nonexistent@example.com")
 
         assert result is None
 
@@ -193,9 +191,7 @@ class TestUserCRUDGetByUsername:
         test_user: User,
     ):
         """Test that get_by_username() returns user by username."""
-        result = await crud_users.get_by_username(
-            db_session, username=test_user.username
-        )
+        result = await crud_users.get_by_username(db_session, username=test_user.username)
 
         assert result is not None
         assert result.id == test_user.id
@@ -206,9 +202,7 @@ class TestUserCRUDGetByUsername:
         db_session: AsyncSession,
     ):
         """Test that get_by_username() returns None for nonexistent username."""
-        result = await crud_users.get_by_username(
-            db_session, username="nonexistent_user"
-        )
+        result = await crud_users.get_by_username(db_session, username="nonexistent_user")
 
         assert result is None
 
@@ -222,9 +216,7 @@ class TestUserCRUDGetByUsername:
         test_user.is_deleted = True
         await db_session.commit()
 
-        result = await crud_users.get_by_username(
-            db_session, username=original_username
-        )
+        result = await crud_users.get_by_username(db_session, username=original_username)
 
         assert result is None
 
@@ -257,9 +249,7 @@ class TestUserCRUDGetByOAuthSub:
         db_session: AsyncSession,
     ):
         """Test that get_by_oauth_sub() returns None for nonexistent oauth_sub."""
-        result = await crud_users.get_by_oauth_sub(
-            db_session, oauth_sub="nonexistent_sub"
-        )
+        result = await crud_users.get_by_oauth_sub(db_session, oauth_sub="nonexistent_sub")
 
         assert result is None
 
@@ -276,9 +266,7 @@ class TestUserCRUDGetByOAuthSub:
         db_session.add(user)
         await db_session.commit()
 
-        result = await crud_users.get_by_oauth_sub(
-            db_session, oauth_sub="oauth_deleted_user"
-        )
+        result = await crud_users.get_by_oauth_sub(db_session, oauth_sub="oauth_deleted_user")
 
         assert result is not None
         assert result.oauth_sub == "oauth_deleted_user"
@@ -313,9 +301,7 @@ class TestUserCRUDAuthenticate:
         db_session.add(user)
         await db_session.commit()
 
-        result = await crud_users.authenticate(
-            db_session, email=user.email, password=password
-        )
+        result = await crud_users.authenticate(db_session, email=user.email, password=password)
 
         assert result is not False
         assert result.id == user.id
@@ -333,9 +319,7 @@ class TestUserCRUDAuthenticate:
         db_session.add(user)
         await db_session.commit()
 
-        result = await crud_users.authenticate(
-            db_session, email=user.email, password="wrong_password"
-        )
+        result = await crud_users.authenticate(db_session, email=user.email, password="wrong_password")
 
         assert result is False
 
@@ -352,9 +336,7 @@ class TestUserCRUDAuthenticate:
         db_session.add(user)
         await db_session.commit()
 
-        result = await crud_users.authenticate(
-            db_session, email=user.email, password=password
-        )
+        result = await crud_users.authenticate(db_session, email=user.email, password=password)
 
         assert result is False
 
@@ -363,9 +345,7 @@ class TestUserCRUDAuthenticate:
         db_session: AsyncSession,
     ):
         """Test authentication fails for nonexistent user."""
-        result = await crud_users.authenticate(
-            db_session, email="nonexistent@example.com", password="any_password"
-        )
+        result = await crud_users.authenticate(db_session, email="nonexistent@example.com", password="any_password")
 
         assert result is False
 
@@ -383,9 +363,7 @@ class TestUserCRUDAuthenticate:
         db_session.add(user)
         await db_session.commit()
 
-        result = await crud_users.authenticate(
-            db_session, email=user.email, password=password
-        )
+        result = await crud_users.authenticate(db_session, email=user.email, password=password)
 
         # Should fail because get_by_email filters soft-deleted
         assert result is False
@@ -403,9 +381,7 @@ class TestUserCRUDAuthenticate:
         db_session.add(user)
         await db_session.commit()
 
-        result = await crud_users.authenticate(
-            db_session, email=user.email, password=password
-        )
+        result = await crud_users.authenticate(db_session, email=user.email, password=password)
 
         assert isinstance(result, User)
         assert result.email == user.email
@@ -687,9 +663,7 @@ class TestUserCRUDInheritedMethods:
         """Test update() method from BaseCRUD."""
         update_data = UserUpdate(name="Updated Name", first_name="Updated")
 
-        result = await crud_users.update(
-            db_session, db_obj=test_user, obj_in=update_data
-        )
+        result = await crud_users.update(db_session, db_obj=test_user, obj_in=update_data)
 
         assert result.name == "Updated Name"
         assert result.first_name == "Updated"
@@ -771,15 +745,11 @@ class TestUserCRUDSoftDeleteBehavior:
         await db_session.commit()
 
         # get_by_email should NOT find soft-deleted user
-        result_email = await crud_users.get_by_email(
-            db_session, email="compare@example.com"
-        )
+        result_email = await crud_users.get_by_email(db_session, email="compare@example.com")
         assert result_email is None
 
         # get_by_oauth_sub SHOULD find soft-deleted user
-        result_oauth = await crud_users.get_by_oauth_sub(
-            db_session, oauth_sub="compare_oauth_sub"
-        )
+        result_oauth = await crud_users.get_by_oauth_sub(db_session, oauth_sub="compare_oauth_sub")
         assert result_oauth is not None
         assert result_oauth.is_deleted is True
 
@@ -798,19 +768,11 @@ class TestUserCRUDSoftDeleteBehavior:
 
         # All standard getters should exclude soft-deleted
         assert await crud_users.get(db_session, user.id) is None
-        assert (
-            await crud_users.get_by_email(db_session, email="consistent@example.com")
-            is None
-        )
-        assert (
-            await crud_users.get_by_username(db_session, username="consistent_user")
-            is None
-        )
+        assert await crud_users.get_by_email(db_session, email="consistent@example.com") is None
+        assert await crud_users.get_by_username(db_session, username="consistent_user") is None
 
         # But get with include_deleted should find it
-        assert (
-            await crud_users.get(db_session, user.id, include_deleted=True) is not None
-        )
+        assert await crud_users.get(db_session, user.id, include_deleted=True) is not None
 
 
 @pytest.mark.asyncio
@@ -856,9 +818,7 @@ class TestUserCRUDEdgeCases:
         test_user: User,
     ):
         """Test authentication with empty password fails."""
-        result = await crud_users.authenticate(
-            db_session, email=test_user.email, password=""
-        )
+        result = await crud_users.authenticate(db_session, email=test_user.email, password="")
 
         assert result is False
 
