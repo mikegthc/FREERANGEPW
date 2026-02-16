@@ -51,9 +51,7 @@ class TestDeadlockDetectorInit:
         [10, 30, 60, 120],
         ids=["10_minutes", "30_minutes", "60_minutes", "120_minutes"],
     )
-    def test_init_custom_max_runtime_minutes(
-        self, arq_redis: ArqRedis, max_runtime: int
-    ) -> None:
+    def test_init_custom_max_runtime_minutes(self, arq_redis: ArqRedis, max_runtime: int) -> None:
         """Test custom max_runtime_minutes values."""
         detector = DeadlockDetector(arq_redis, max_runtime_minutes=max_runtime)
 
@@ -70,9 +68,7 @@ class TestDeadlockDetectorInit:
 class TestDeadlockDetectorCheckStuckTasks:
     """Tests for DeadlockDetector._check_stuck_tasks() method."""
 
-    async def test_check_stuck_tasks_no_task_chains_does_nothing(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_check_stuck_tasks_no_task_chains_does_nothing(self, arq_redis: ArqRedis) -> None:
         """Test no action when no task chains exist in Redis."""
         detector = DeadlockDetector(arq_redis)
 
@@ -89,14 +85,10 @@ class TestDeadlockDetectorCheckStuckTasks:
         # Create task chain that started 10 minutes ago (within threshold)
         started_at = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
         task_key = f"document:{brief_id}:task_chain"
-        await cast(
-            Awaitable[int], redis_client.hset(task_key, "current_task", "process_keywords")
-        )
+        await cast(Awaitable[int], redis_client.hset(task_key, "current_task", "process_keywords"))
         await cast(Awaitable[int], redis_client.hset(task_key, "started_at", started_at))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             await detector._check_stuck_tasks()
             mock_resolve.assert_not_called()
 
@@ -110,14 +102,10 @@ class TestDeadlockDetectorCheckStuckTasks:
         # Create task chain that started 45 minutes ago (exceeds threshold)
         started_at = (datetime.now(UTC) - timedelta(minutes=45)).isoformat()
         task_key = f"document:{brief_id}:task_chain"
-        await cast(
-            Awaitable[int], redis_client.hset(task_key, "current_task", "competitor_scraping")
-        )
+        await cast(Awaitable[int], redis_client.hset(task_key, "current_task", "competitor_scraping"))
         await cast(Awaitable[int], redis_client.hset(task_key, "started_at", started_at))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             await detector._check_stuck_tasks()
             mock_resolve.assert_awaited_once_with(brief_id, "competitor_scraping")
 
@@ -151,18 +139,14 @@ class TestDeadlockDetectorCheckStuckTasks:
         await cast(Awaitable[int], redis_client.hset(task_key, "current_task", "test_task"))
         await cast(Awaitable[int], redis_client.hset(task_key, "started_at", started_at))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             await detector._check_stuck_tasks()
             if should_resolve:
                 mock_resolve.assert_awaited_once()
             else:
                 mock_resolve.assert_not_called()
 
-    async def test_check_stuck_tasks_multiple_task_chains(
-        self, arq_redis: ArqRedis, redis_client: FakeRedis
-    ) -> None:
+    async def test_check_stuck_tasks_multiple_task_chains(self, arq_redis: ArqRedis, redis_client: FakeRedis) -> None:
         """Test handling multiple task chains with mixed statuses."""
         detector = DeadlockDetector(arq_redis, max_runtime_minutes=30)
 
@@ -173,9 +157,7 @@ class TestDeadlockDetectorCheckStuckTasks:
         for brief_id in stuck_briefs:
             started_at = (datetime.now(UTC) - timedelta(minutes=45)).isoformat()
             task_key = f"document:{brief_id}:task_chain"
-            await cast(
-                Awaitable[int], redis_client.hset(task_key, "current_task", f"task_{brief_id}")
-            )
+            await cast(Awaitable[int], redis_client.hset(task_key, "current_task", f"task_{brief_id}"))
             await cast(Awaitable[int], redis_client.hset(task_key, "started_at", started_at))
 
         # Ok brief - started 10 minutes ago
@@ -184,9 +166,7 @@ class TestDeadlockDetectorCheckStuckTasks:
         await cast(Awaitable[int], redis_client.hset(task_key, "current_task", "task_300"))
         await cast(Awaitable[int], redis_client.hset(task_key, "started_at", started_at))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             await detector._check_stuck_tasks()
             assert mock_resolve.await_count == 2
             # Verify correct briefs were resolved
@@ -205,9 +185,7 @@ class TestDeadlockDetectorCheckStuckTasks:
         task_key = f"document:{brief_id}:task_chain"
         await cast(Awaitable[int], redis_client.hset(task_key, "started_at", started_at))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             await detector._check_stuck_tasks()
             mock_resolve.assert_not_called()
 
@@ -222,9 +200,7 @@ class TestDeadlockDetectorCheckStuckTasks:
         task_key = f"document:{brief_id}:task_chain"
         await cast(Awaitable[int], redis_client.hset(task_key, "current_task", "some_task"))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             await detector._check_stuck_tasks()
             mock_resolve.assert_not_called()
 
@@ -248,9 +224,7 @@ class TestDeadlockDetectorCheckStuckTasks:
         await cast(Awaitable[int], redis_client.hset(valid_key, "current_task", "task"))
         await cast(Awaitable[int], redis_client.hset(valid_key, "started_at", started_at))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             # Should not raise, should continue processing
             await detector._check_stuck_tasks()
             # Only valid brief should be resolved
@@ -265,13 +239,9 @@ class TestDeadlockDetectorCheckStuckTasks:
 
         task_key = f"document:{brief_id}:task_chain"
         await cast(Awaitable[int], redis_client.hset(task_key, "current_task", "some_task"))
-        await cast(
-            Awaitable[int], redis_client.hset(task_key, "started_at", "not_a_valid_datetime")
-        )
+        await cast(Awaitable[int], redis_client.hset(task_key, "started_at", "not_a_valid_datetime"))
 
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
+        with patch.object(detector, "_resolve_deadlock", new_callable=AsyncMock) as mock_resolve:
             # Should not raise
             await detector._check_stuck_tasks()
             mock_resolve.assert_not_called()
@@ -287,9 +257,7 @@ class TestDeadlockDetectorCheckStuckTasks:
 class TestDeadlockDetectorResolveDeadlock:
     """Tests for DeadlockDetector._resolve_deadlock() method."""
 
-    async def test_resolve_deadlock_deletes_task_chain_key(
-        self, arq_redis: ArqRedis, redis_client: FakeRedis
-    ) -> None:
+    async def test_resolve_deadlock_deletes_task_chain_key(self, arq_redis: ArqRedis, redis_client: FakeRedis) -> None:
         """Test task chain key is deleted from Redis."""
         detector = DeadlockDetector(arq_redis)
         brief_id = 100
@@ -314,9 +282,7 @@ class TestDeadlockDetectorResolveDeadlock:
         exists_after = await redis_client.exists(task_key)
         assert exists_after == 0
 
-    async def test_resolve_deadlock_enqueues_job_with_correct_params(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_resolve_deadlock_enqueues_job_with_correct_params(self, arq_redis: ArqRedis) -> None:
         """Test process_brief_with_graph job is enqueued with correct parameters."""
         detector = DeadlockDetector(arq_redis)
         brief_id = 200
@@ -375,9 +341,7 @@ class TestDeadlockDetectorResolveDeadlock:
         # Existing data preserved
         assert brief.analysis_metadata["existing"] == "data"
 
-    async def test_resolve_deadlock_brief_not_found_no_error(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_resolve_deadlock_brief_not_found_no_error(self, arq_redis: ArqRedis) -> None:
         """Test no error when brief doesn't exist in database."""
         detector = DeadlockDetector(arq_redis)
         non_existent_brief_id = 99999
@@ -423,17 +387,13 @@ class TestDeadlockDetectorResolveDeadlock:
         assert brief.analysis_metadata is not None
         assert brief.analysis_metadata["deadlock_resolved"] is True
 
-    async def test_resolve_deadlock_database_error_handled(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_resolve_deadlock_database_error_handled(self, arq_redis: ArqRedis) -> None:
         """Test database errors are caught and logged."""
         detector = DeadlockDetector(arq_redis)
         brief_id = 500
 
         with patch("src.app.core.worker.deadlock_detector.get_db_session") as mock_db:
-            mock_db.return_value.__aenter__ = AsyncMock(
-                side_effect=Exception("Database connection failed")
-            )
+            mock_db.return_value.__aenter__ = AsyncMock(side_effect=Exception("Database connection failed"))
 
             # Should not raise - errors are caught
             await detector._resolve_deadlock(brief_id, "task")
@@ -443,9 +403,7 @@ class TestDeadlockDetectorResolveDeadlock:
         detector = DeadlockDetector(arq_redis)
         brief_id = 600
 
-        with patch.object(
-            arq_redis, "delete", new_callable=AsyncMock, side_effect=Exception("Redis error")
-        ):
+        with patch.object(arq_redis, "delete", new_callable=AsyncMock, side_effect=Exception("Redis error")):
             # Should not raise - errors are caught
             await detector._resolve_deadlock(brief_id, "task")
 
@@ -454,9 +412,7 @@ class TestDeadlockDetectorResolveDeadlock:
         detector = DeadlockDetector(arq_redis)
         brief_id = 700
 
-        with patch.object(
-            arq_redis, "enqueue_job", new_callable=AsyncMock, side_effect=Exception("Enqueue failed")
-        ):
+        with patch.object(arq_redis, "enqueue_job", new_callable=AsyncMock, side_effect=Exception("Enqueue failed")):
             # Should not raise - errors are caught
             await detector._resolve_deadlock(brief_id, "task")
 
@@ -471,9 +427,7 @@ class TestDeadlockDetectorResolveDeadlock:
 class TestDeadlockDetectorStartMonitoring:
     """Tests for DeadlockDetector.start_monitoring() method."""
 
-    async def test_start_monitoring_creates_background_task(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_start_monitoring_creates_background_task(self, arq_redis: ArqRedis) -> None:
         """Test that start_monitoring creates an asyncio background task."""
         detector = DeadlockDetector(arq_redis)
 
@@ -481,9 +435,7 @@ class TestDeadlockDetectorStartMonitoring:
             await detector.start_monitoring()
             mock_create_task.assert_called_once()
 
-    async def test_start_monitoring_passes_monitor_loop_coroutine(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_start_monitoring_passes_monitor_loop_coroutine(self, arq_redis: ArqRedis) -> None:
         """Test that _monitor_loop coroutine is passed to create_task."""
         detector = DeadlockDetector(arq_redis)
 
@@ -533,9 +485,7 @@ class TestDeadlockDetectorMonitorLoop:
 
         assert call_count == 2
 
-    async def test_monitor_loop_sleeps_60_seconds_between_checks(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_monitor_loop_sleeps_60_seconds_between_checks(self, arq_redis: ArqRedis) -> None:
         """Test that loop sleeps for 60 seconds between checks."""
         detector = DeadlockDetector(arq_redis)
         sleep_calls: list[float] = []
@@ -552,9 +502,7 @@ class TestDeadlockDetectorMonitorLoop:
 
         assert all(s == 60 for s in sleep_calls)
 
-    async def test_monitor_loop_continues_after_check_error(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_monitor_loop_continues_after_check_error(self, arq_redis: ArqRedis) -> None:
         """Test loop continues running after _check_stuck_tasks raises exception."""
         detector = DeadlockDetector(arq_redis)
         call_count = 0
@@ -584,9 +532,7 @@ class TestDeadlockDetectorMonitorLoop:
 
         with patch.object(detector, "_check_stuck_tasks", side_effect=mock_check):
             with patch("asyncio.sleep", side_effect=asyncio.CancelledError()):
-                with patch(
-                    "src.app.core.worker.deadlock_detector.logger"
-                ) as mock_logger:
+                with patch("src.app.core.worker.deadlock_detector.logger") as mock_logger:
                     with pytest.raises(asyncio.CancelledError):
                         await detector._monitor_loop()
 

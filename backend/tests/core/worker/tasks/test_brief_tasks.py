@@ -35,9 +35,7 @@ REQUIRED_SECTIONS = [
 class TestAttachMissingSectionsRedisValidation:
     """Tests for Redis connection validation."""
 
-    async def test_attach_missing_sections_no_redis_returns_error(
-        self, worker_ctx: dict[str, Any]
-    ) -> None:
+    async def test_attach_missing_sections_no_redis_returns_error(self, worker_ctx: dict[str, Any]) -> None:
         """Returns error when Redis not in context."""
         # Arrange - worker_ctx without redis
         ctx_without_redis = {k: v for k, v in worker_ctx.items() if k != "redis"}
@@ -60,6 +58,7 @@ class TestAttachMissingSectionsBriefNotFound:
         worker_ctx_with_redis: dict[str, Any],
     ) -> None:
         """Returns error for non-existent brief."""
+
         # Arrange - create context manager that returns our test session
         @asynccontextmanager
         async def mock_get_db_session():
@@ -120,6 +119,7 @@ class TestAttachMissingSectionsSectionCreation:
         test_brief: Brief,
     ) -> None:
         """Creates all 6 required sections when none exist."""
+
         # Arrange
         @asynccontextmanager
         async def mock_get_db_session():

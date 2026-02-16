@@ -120,9 +120,7 @@ class TestGetRelatedKeywordsErrorResponses:
         sample_semrush_keyword_request: SemrushKeywordRequest,
     ) -> None:
         """Test that timeout exception returns error response (wrapped by circuit breaker)."""
-        respx.get(SEMRUSH_API_URL).mock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
+        respx.get(SEMRUSH_API_URL).mock(side_effect=httpx.TimeoutException("Request timed out"))
 
         result = await semrush_service_real_mode.get_related_keywords(sample_semrush_keyword_request)
 
@@ -138,9 +136,7 @@ class TestGetRelatedKeywordsErrorResponses:
         sample_semrush_keyword_request: SemrushKeywordRequest,
     ) -> None:
         """Test that connection error returns error response (wrapped by circuit breaker)."""
-        respx.get(SEMRUSH_API_URL).mock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
+        respx.get(SEMRUSH_API_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
 
         result = await semrush_service_real_mode.get_related_keywords(sample_semrush_keyword_request)
 
@@ -184,9 +180,7 @@ class TestGetRelatedKeywordsErrorHandling:
         # CSV with some missing values
         csv_data = "Keyword;Search Volume;Keyword Difficulty;Intent\ntest keyword;;invalid;"
 
-        respx.get(SEMRUSH_API_URL).mock(
-            return_value=httpx.Response(200, text=csv_data)
-        )
+        respx.get(SEMRUSH_API_URL).mock(return_value=httpx.Response(200, text=csv_data))
 
         result = await semrush_service_real_mode.get_related_keywords(sample_semrush_keyword_request)
 

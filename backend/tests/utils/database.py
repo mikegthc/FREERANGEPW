@@ -69,17 +69,13 @@ class TestDatabase:
             "POSTGRES_SERVER",
             self.settings.POSTGRES_SERVER,
         )
-        alembic_cfg.set_section_option(
-            alembic_cfg.config_ini_section, "POSTGRES_USER", self.settings.POSTGRES_USER
-        )
+        alembic_cfg.set_section_option(alembic_cfg.config_ini_section, "POSTGRES_USER", self.settings.POSTGRES_USER)
         alembic_cfg.set_section_option(
             alembic_cfg.config_ini_section,
             "POSTGRES_PASSWORD",
             self.settings.POSTGRES_PASSWORD,
         )
-        alembic_cfg.set_section_option(
-            alembic_cfg.config_ini_section, "POSTGRES_DB", self.settings.POSTGRES_DB
-        )
+        alembic_cfg.set_section_option(alembic_cfg.config_ini_section, "POSTGRES_DB", self.settings.POSTGRES_DB)
 
         # Run migrations
         command.upgrade(alembic_cfg, "head")
@@ -104,9 +100,7 @@ class TestDatabase:
 
             await admin_engine.dispose()
         except Exception as e:
-            print(
-                f"Warning: Could not clean up test database {self.database_name}: {e}"
-            )
+            print(f"Warning: Could not clean up test database {self.database_name}: {e}")
 
 
 async def reset_database_tables(engine: AsyncEngine) -> None:

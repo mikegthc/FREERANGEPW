@@ -30,9 +30,7 @@ class TestBriefCompetitorCRUD:
         test_brief_with_competitors,
     ):
         """Test returns competitors for a brief with competitor_page eagerly loaded."""
-        competitors = await crud_brief_competitors.get_by_brief(
-            db_session, brief_id=test_brief_with_competitors.id
-        )
+        competitors = await crud_brief_competitors.get_by_brief(db_session, brief_id=test_brief_with_competitors.id)
 
         assert len(competitors) == 3
         # Verify competitor_page is eagerly loaded
@@ -46,9 +44,7 @@ class TestBriefCompetitorCRUD:
         test_brief,
     ):
         """Test returns empty list when brief has no competitors."""
-        competitors = await crud_brief_competitors.get_by_brief(
-            db_session, brief_id=test_brief.id
-        )
+        competitors = await crud_brief_competitors.get_by_brief(db_session, brief_id=test_brief.id)
 
         assert len(competitors) == 0
 
@@ -81,19 +77,13 @@ class TestBriefCompetitorCRUD:
         await db_session.commit()
 
         # Test limiting and offsetting results
-        competitors_result1 = await crud_brief_competitors.get_by_brief(
-            db_session, brief_id=brief.id, skip=0, limit=2
-        )
+        competitors_result1 = await crud_brief_competitors.get_by_brief(db_session, brief_id=brief.id, skip=0, limit=2)
         assert len(competitors_result1) == 2
 
-        competitors_result2 = await crud_brief_competitors.get_by_brief(
-            db_session, brief_id=brief.id, skip=2, limit=2
-        )
+        competitors_result2 = await crud_brief_competitors.get_by_brief(db_session, brief_id=brief.id, skip=2, limit=2)
         assert len(competitors_result2) == 2
 
-        competitors_result3 = await crud_brief_competitors.get_by_brief(
-            db_session, brief_id=brief.id, skip=4, limit=2
-        )
+        competitors_result3 = await crud_brief_competitors.get_by_brief(db_session, brief_id=brief.id, skip=4, limit=2)
         assert len(competitors_result3) == 1
 
     async def test_get_by_brief_nonexistent_brief(
@@ -101,9 +91,7 @@ class TestBriefCompetitorCRUD:
         db_session: AsyncSession,
     ):
         """Test returns empty list for non-existent brief."""
-        competitors = await crud_brief_competitors.get_by_brief(
-            db_session, brief_id=99999
-        )
+        competitors = await crud_brief_competitors.get_by_brief(db_session, brief_id=99999)
 
         assert len(competitors) == 0
 
@@ -159,9 +147,7 @@ class TestBriefCompetitorCRUD:
 
         await db_session.commit()
 
-        primary_competitors = await crud_brief_competitors.get_primary_competitors(
-            db_session, document_id=brief.id
-        )
+        primary_competitors = await crud_brief_competitors.get_primary_competitors(db_session, document_id=brief.id)
 
         assert len(primary_competitors) == 0
 
@@ -197,9 +183,7 @@ class TestBriefCompetitorCRUD:
 
         await db_session.commit()
 
-        primary_competitors = await crud_brief_competitors.get_primary_competitors(
-            db_session, document_id=brief.id
-        )
+        primary_competitors = await crud_brief_competitors.get_primary_competitors(db_session, document_id=brief.id)
 
         assert len(primary_competitors) == 3
         assert all(c.is_primary for c in primary_competitors)
@@ -266,11 +250,7 @@ class TestBriefCompetitorCRUD:
 
         assert result is None
 
-    async def test_update_competitor_rank_preserves_metadata(
-        self,
-        db_session: AsyncSession,
-        test_brief
-    ):
+    async def test_update_competitor_rank_preserves_metadata(self, db_session: AsyncSession, test_brief):
         """Test existing metadata is preserved when adding rank_history."""
         # Create brief and competitor with existing metadata
 
@@ -471,7 +451,7 @@ class TestBriefCompetitorCRUD:
 
         # Create existing competitor
         existing_competitor = BriefCompetitorFactory.build(
-            document=test_brief ,
+            document=test_brief,
             competitor_page=competitor_page,
             competitor_metadata={"existing_key": "existing_value"},
         )
@@ -526,9 +506,7 @@ class TestBriefCompetitorCRUD:
         assert result is True
 
         # Verify competitor is removed
-        competitors = await crud_brief_competitors.get_by_brief(
-            db_session, brief_id=test_brief.id
-        )
+        competitors = await crud_brief_competitors.get_by_brief(db_session, brief_id=test_brief.id)
         assert len(competitors) == 0
 
     async def test_remove_competitor_nonexistent(

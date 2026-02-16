@@ -37,9 +37,7 @@ async def test_serp_query(db_session: AsyncSession, test_brief: Brief) -> SerpQu
 
 
 @pytest_asyncio.fixture
-async def test_serp_query_with_entries(
-    db_session: AsyncSession, test_brief: Brief
-) -> SerpQuery:
+async def test_serp_query_with_entries(db_session: AsyncSession, test_brief: Brief) -> SerpQuery:
     """Create a SerpQuery with multiple SerpEntry records.
 
     Returns a SerpQuery with 10 SerpEntry records at ranks 1-10.
@@ -82,9 +80,7 @@ async def test_serp_query_with_entries(
 
 
 @pytest_asyncio.fixture
-async def test_serp_entries(
-    db_session: AsyncSession, test_serp_query: SerpQuery
-) -> list[SerpEntry]:
+async def test_serp_entries(db_session: AsyncSession, test_serp_query: SerpQuery) -> list[SerpEntry]:
     """Create multiple SerpEntry records for a query.
 
     Returns a list of 5 SerpEntry instances.

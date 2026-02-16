@@ -25,16 +25,76 @@ class MockGoogleAdsService:
 
     # Sample keyword ideas with realistic metrics
     SAMPLE_KEYWORD_IDEAS = [
-        {"text": "insurance quotes", "avg_monthly_searches": 110000, "competition": "HIGH", "low_bid": 15.0, "high_bid": 45.0},
-        {"text": "cheap insurance", "avg_monthly_searches": 90500, "competition": "HIGH", "low_bid": 8.0, "high_bid": 25.0},
-        {"text": "insurance near me", "avg_monthly_searches": 74000, "competition": "MEDIUM", "low_bid": 12.0, "high_bid": 35.0},
-        {"text": "insurance comparison", "avg_monthly_searches": 49500, "competition": "HIGH", "low_bid": 18.0, "high_bid": 50.0},
-        {"text": "online insurance", "avg_monthly_searches": 40500, "competition": "MEDIUM", "low_bid": 10.0, "high_bid": 30.0},
-        {"text": "insurance rates", "avg_monthly_searches": 60500, "competition": "HIGH", "low_bid": 14.0, "high_bid": 40.0},
-        {"text": "best insurance companies", "avg_monthly_searches": 33100, "competition": "MEDIUM", "low_bid": 8.0, "high_bid": 28.0},
-        {"text": "insurance policy", "avg_monthly_searches": 27100, "competition": "LOW", "low_bid": 5.0, "high_bid": 18.0},
-        {"text": "insurance coverage", "avg_monthly_searches": 22200, "competition": "MEDIUM", "low_bid": 7.0, "high_bid": 22.0},
-        {"text": "get insurance quote", "avg_monthly_searches": 18100, "competition": "HIGH", "low_bid": 20.0, "high_bid": 55.0},
+        {
+            "text": "insurance quotes",
+            "avg_monthly_searches": 110000,
+            "competition": "HIGH",
+            "low_bid": 15.0,
+            "high_bid": 45.0,
+        },
+        {
+            "text": "cheap insurance",
+            "avg_monthly_searches": 90500,
+            "competition": "HIGH",
+            "low_bid": 8.0,
+            "high_bid": 25.0,
+        },
+        {
+            "text": "insurance near me",
+            "avg_monthly_searches": 74000,
+            "competition": "MEDIUM",
+            "low_bid": 12.0,
+            "high_bid": 35.0,
+        },
+        {
+            "text": "insurance comparison",
+            "avg_monthly_searches": 49500,
+            "competition": "HIGH",
+            "low_bid": 18.0,
+            "high_bid": 50.0,
+        },
+        {
+            "text": "online insurance",
+            "avg_monthly_searches": 40500,
+            "competition": "MEDIUM",
+            "low_bid": 10.0,
+            "high_bid": 30.0,
+        },
+        {
+            "text": "insurance rates",
+            "avg_monthly_searches": 60500,
+            "competition": "HIGH",
+            "low_bid": 14.0,
+            "high_bid": 40.0,
+        },
+        {
+            "text": "best insurance companies",
+            "avg_monthly_searches": 33100,
+            "competition": "MEDIUM",
+            "low_bid": 8.0,
+            "high_bid": 28.0,
+        },
+        {
+            "text": "insurance policy",
+            "avg_monthly_searches": 27100,
+            "competition": "LOW",
+            "low_bid": 5.0,
+            "high_bid": 18.0,
+        },
+        {
+            "text": "insurance coverage",
+            "avg_monthly_searches": 22200,
+            "competition": "MEDIUM",
+            "low_bid": 7.0,
+            "high_bid": 22.0,
+        },
+        {
+            "text": "get insurance quote",
+            "avg_monthly_searches": 18100,
+            "competition": "HIGH",
+            "low_bid": 20.0,
+            "high_bid": 55.0,
+        },
     ]
 
     def __init__(self, worker_ctx: dict | None = None):
@@ -88,25 +148,29 @@ class MockGoogleAdsService:
                 ]
 
                 for var in variations:
-                    ideas.append({
-                        "text": var,
-                        "avg_monthly_searches": random.randint(1000, 100000),
-                        "competition": random.choice(["LOW", "MEDIUM", "HIGH"]),
-                        "competition_index": random.randint(1, 100),
-                        "low_top_of_page_bid": round(random.uniform(1.0, 20.0), 2),
-                        "high_top_of_page_bid": round(random.uniform(20.0, 60.0), 2),
-                    })
+                    ideas.append(
+                        {
+                            "text": var,
+                            "avg_monthly_searches": random.randint(1000, 100000),
+                            "competition": random.choice(["LOW", "MEDIUM", "HIGH"]),
+                            "competition_index": random.randint(1, 100),
+                            "low_top_of_page_bid": round(random.uniform(1.0, 20.0), 2),
+                            "high_top_of_page_bid": round(random.uniform(20.0, 60.0), 2),
+                        }
+                    )
 
         # Add sample ideas
         for idea in self.SAMPLE_KEYWORD_IDEAS:
-            ideas.append({
-                "text": idea["text"],
-                "avg_monthly_searches": idea["avg_monthly_searches"],
-                "competition": idea["competition"],
-                "competition_index": random.randint(1, 100),
-                "low_top_of_page_bid": idea["low_bid"],
-                "high_top_of_page_bid": idea["high_bid"],
-            })
+            ideas.append(
+                {
+                    "text": idea["text"],
+                    "avg_monthly_searches": idea["avg_monthly_searches"],
+                    "competition": idea["competition"],
+                    "competition_index": random.randint(1, 100),
+                    "low_top_of_page_bid": idea["low_bid"],
+                    "high_top_of_page_bid": idea["high_bid"],
+                }
+            )
 
         # Remove duplicates and limit results
         seen = set()
@@ -140,14 +204,16 @@ class MockGoogleAdsService:
         """
         metrics = []
         for keyword in keywords:
-            metrics.append({
-                "text": keyword,
-                "avg_monthly_searches": random.randint(100, 50000),
-                "competition": random.choice(["LOW", "MEDIUM", "HIGH"]),
-                "competition_index": random.randint(1, 100),
-                "low_top_of_page_bid": round(random.uniform(1.0, 15.0), 2),
-                "high_top_of_page_bid": round(random.uniform(15.0, 50.0), 2),
-            })
+            metrics.append(
+                {
+                    "text": keyword,
+                    "avg_monthly_searches": random.randint(100, 50000),
+                    "competition": random.choice(["LOW", "MEDIUM", "HIGH"]),
+                    "competition_index": random.randint(1, 100),
+                    "low_top_of_page_bid": round(random.uniform(1.0, 15.0), 2),
+                    "high_top_of_page_bid": round(random.uniform(15.0, 50.0), 2),
+                }
+            )
         return metrics
 
 

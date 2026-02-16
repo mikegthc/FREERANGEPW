@@ -57,9 +57,7 @@ class TestProcessingStatusToDict:
             (0.0, 0.0),
         ],
     )
-    def test_to_dict_rounds_progress_to_two_decimals(
-        self, input_progress: float, expected_progress: float
-    ) -> None:
+    def test_to_dict_rounds_progress_to_two_decimals(self, input_progress: float, expected_progress: float) -> None:
         """Progress value is rounded to 2 decimal places."""
         status = ProcessingStatus(brief_id=1, status="processing", progress=input_progress)
 
@@ -335,9 +333,7 @@ class TestProcessingStatusServiceFormatTaskData:
 
         assert result == {}
 
-    def test_format_task_data_sets_status_completed_when_completed_true(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    def test_format_task_data_sets_status_completed_when_completed_true(self, arq_redis: ArqRedis) -> None:
         """Sets status to 'completed' when completed is True."""
         service = ProcessingStatusService(redis=arq_redis)
         tasks = {"serp_search": {"completed": True}}
@@ -353,9 +349,7 @@ class TestProcessingStatusServiceFormatTaskData:
             }
         }
 
-    def test_format_task_data_sets_status_in_progress_when_completed_false(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    def test_format_task_data_sets_status_in_progress_when_completed_false(self, arq_redis: ArqRedis) -> None:
         """Sets status to 'in_progress' when completed is False."""
         service = ProcessingStatusService(redis=arq_redis)
         tasks = {"content_analysis": {"completed": False}}
@@ -440,9 +434,7 @@ class TestProcessingStatusServiceCalculateProgress:
 
         assert result == 0
 
-    def test_calculate_progress_returns_zero_when_no_tasks_completed(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    def test_calculate_progress_returns_zero_when_no_tasks_completed(self, arq_redis: ArqRedis) -> None:
         """Returns 0 when no tasks are completed."""
         service = ProcessingStatusService(redis=arq_redis)
         tasks = {
@@ -499,9 +491,7 @@ class TestProcessingStatusServiceGetFromGraphKey:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_graph_key_returns_none_when_key_not_exists(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_graph_key_returns_none_when_key_not_exists(self, arq_redis: ArqRedis) -> None:
         """Returns None when graph key doesn't exist in Redis."""
         service = ProcessingStatusService(redis=arq_redis)
 
@@ -511,9 +501,7 @@ class TestProcessingStatusServiceGetFromGraphKey:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_graph_key_returns_status_from_redis_data(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_graph_key_returns_status_from_redis_data(self, arq_redis: ArqRedis) -> None:
         """Returns ProcessingStatus populated from Redis hash data."""
         service = ProcessingStatusService(redis=arq_redis)
         graph_key = "brief:42:task_chain"
@@ -619,9 +607,7 @@ class TestProcessingStatusServiceGetFromGraphKey:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_graph_key_uses_stored_progress_when_available(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_graph_key_uses_stored_progress_when_available(self, arq_redis: ArqRedis) -> None:
         """Uses stored progress value instead of calculating from tasks."""
         service = ProcessingStatusService(redis=arq_redis)
         graph_key = "brief:42:task_chain"
@@ -652,9 +638,7 @@ class TestProcessingStatusServiceGetFromGraphKey:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_graph_key_calculates_progress_when_not_stored(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_graph_key_calculates_progress_when_not_stored(self, arq_redis: ArqRedis) -> None:
         """Calculates progress from tasks when not stored."""
         service = ProcessingStatusService(redis=arq_redis)
         graph_key = "brief:42:task_chain"
@@ -686,9 +670,7 @@ class TestProcessingStatusServiceGetFromGraphKey:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_graph_key_returns_none_on_parse_error(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_graph_key_returns_none_on_parse_error(self, arq_redis: ArqRedis) -> None:
         """Returns None when Redis operation raises exception."""
         service = ProcessingStatusService(redis=arq_redis)
         graph_key = "brief:42:task_chain"
@@ -710,9 +692,7 @@ class TestProcessingStatusServiceGetFromTaskGraph:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_task_graph_returns_none_when_key_not_exists(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_task_graph_returns_none_when_key_not_exists(self, arq_redis: ArqRedis) -> None:
         """Returns None when task graph key doesn't exist."""
         service = ProcessingStatusService(redis=arq_redis)
 
@@ -722,9 +702,7 @@ class TestProcessingStatusServiceGetFromTaskGraph:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_task_graph_returns_status_from_graph_metadata(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_task_graph_returns_status_from_graph_metadata(self, arq_redis: ArqRedis) -> None:
         """Returns ProcessingStatus from task graph metadata."""
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
@@ -752,9 +730,7 @@ class TestProcessingStatusServiceGetFromTaskGraph:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_task_graph_collects_individual_task_statuses(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_task_graph_collects_individual_task_statuses(self, arq_redis: ArqRedis) -> None:
         """Collects task statuses from individual task keys."""
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
@@ -812,9 +788,7 @@ class TestProcessingStatusServiceGetFromTaskGraph:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_task_graph_identifies_current_running_task(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_task_graph_identifies_current_running_task(self, arq_redis: ArqRedis) -> None:
         """Sets current_task to the task with 'running' status."""
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
@@ -852,9 +826,7 @@ class TestProcessingStatusServiceGetFromTaskGraph:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_task_graph_calculates_progress_from_completed_tasks(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_task_graph_calculates_progress_from_completed_tasks(self, arq_redis: ArqRedis) -> None:
         """Calculates progress based on completed tasks vs task_count."""
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
@@ -895,9 +867,7 @@ class TestProcessingStatusServiceGetFromTaskGraph:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_from_task_graph_includes_error_when_present(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_from_task_graph_includes_error_when_present(self, arq_redis: ArqRedis) -> None:
         """Includes error in errors list when error field is set."""
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
@@ -1024,9 +994,7 @@ class TestProcessingStatusServiceGetStatus:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_status_returns_graph_key_data_when_available(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_status_returns_graph_key_data_when_available(self, arq_redis: ArqRedis) -> None:
         """Returns status from graph key when it exists."""
         service = ProcessingStatusService(redis=arq_redis)
         graph_key = "brief:42:task_chain"
@@ -1057,9 +1025,7 @@ class TestProcessingStatusServiceGetStatus:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_status_falls_back_to_task_graph_when_graph_key_missing(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_status_falls_back_to_task_graph_when_graph_key_missing(self, arq_redis: ArqRedis) -> None:
         """Falls back to task graph when graph key doesn't exist."""
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
@@ -1086,9 +1052,7 @@ class TestProcessingStatusServiceGetStatus:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_status_falls_back_to_document_metadata_when_redis_empty(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_status_falls_back_to_document_metadata_when_redis_empty(self, arq_redis: ArqRedis) -> None:
         """Falls back to document metadata when Redis has no data."""
         service = ProcessingStatusService(redis=arq_redis)
 
@@ -1111,9 +1075,7 @@ class TestProcessingStatusServiceGetStatus:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_status_returns_default_status_when_all_sources_empty(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_status_returns_default_status_when_all_sources_empty(self, arq_redis: ArqRedis) -> None:
         """Returns default ProcessingStatus when all sources have no data."""
         service = ProcessingStatusService(redis=arq_redis)
 

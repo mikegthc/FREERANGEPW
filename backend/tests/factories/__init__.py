@@ -26,6 +26,7 @@ from tests.factories.seo import (
     CompetitorAnalysisFactory,
     ContentOptimizationFactory,
     DocumentFactory,
+    DocumentRelationFactory,
     DocumentResourceFactory,
     EditablePageContentFactory,
     KeywordAnalysisFactory,
@@ -66,6 +67,7 @@ __all__ = [
     "ProjectFactory",
     # Document factories
     "DocumentFactory",
+    "DocumentRelationFactory",
     "BriefFactory",
     "ContentOptimizationFactory",
     "KeywordAnalysisFactory",

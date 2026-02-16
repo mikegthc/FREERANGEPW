@@ -13,6 +13,8 @@ from sqlalchemy.orm import attributes
 from src.app.core.db.crud_base import BaseCRUD
 from src.app.core.utils.common import get_lexorank, get_n_lexorank
 from src.app.core.worker.tasks.unified_page_analysis import generate_page_content
+from src.app.crud.document_relation import crud_document_relations
+from src.app.models.enums import DocumentType
 from src.app.models.seo import (
     Brief,
     ContentOptimization,
@@ -36,7 +38,7 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
     """CRUD for brief model."""
 
     async def create(self, db: AsyncSession, *, obj_in: ContentOptimizationCreate) -> ContentOptimization:
-        """Create a new brief."""
+        """Create a new content optimization with a DocumentRelation to its Brief."""
         # Verify tenant exists
         if not obj_in.tenant_id:
             raise HTTPException(status_code=400, detail="tenant_id is required")
@@ -63,9 +65,10 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         if not obj_data.get("description"):
             obj_data["description"] = brief.description
 
+        # Remove fields that are not DB columns
+        brief_id = obj_data.pop("brief_id", None)
         obj_data.pop("brief", None)
 
-        # Create brief without URL
         db_obj = self.model(**obj_data)
 
         # Set created_at with timezone
@@ -79,7 +82,19 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
 
         # Add to session and flush to get ID
         db.add(db_obj)
+        await db.flush()
+
+        # Create DocumentRelation to the Brief
+        if brief_id:
+            await crud_document_relations.create_relation(
+                db,
+                source_document_id=db_obj.id,
+                target_document_id=brief_id,
+                relation_type=DocumentType.BRIEF,
+            )
+
         await db.commit()
+        await db.refresh(db_obj)
         return db_obj
 
     async def initialize_from_brief(
@@ -95,10 +110,19 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         if db_obj.page_snapshot_id and db_obj.page_contents:
             return db_obj
 
+        # Resolve brief_id via DocumentRelation
+        brief_id = await crud_document_relations.get_target_document_id(
+            db,
+            source_document_id=db_obj.id,
+            relation_type=DocumentType.BRIEF,
+        )
+        if not brief_id:
+            return db_obj
+
         stmt_psidx = (
             select(PageSnapshot.id)
             .join(PageSnapshot.tracked_page)
-            .where(TrackedPage.document_id == db_obj.brief_id)
+            .where(TrackedPage.document_id == brief_id)
             .order_by(PageSnapshot.created_at.desc())
             .limit(1)
         )

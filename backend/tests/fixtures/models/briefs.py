@@ -103,11 +103,7 @@ async def test_brief_with_competitors(db_session: AsyncSession, test_tenant: Ten
     stmt = (
         select(Brief)
         .where(Brief.id == brief.id)
-        .options(
-            selectinload(Brief.competitors).selectinload(
-                BriefCompetitor.competitor_page
-            )
-        )
+        .options(selectinload(Brief.competitors).selectinload(BriefCompetitor.competitor_page))
     )
     brief = await db_session.execute(stmt)
     db_brief: Brief | None = brief.scalars().first()

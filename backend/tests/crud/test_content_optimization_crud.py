@@ -27,9 +27,11 @@ from src.app.schemas.content_optimization import (
     PageContentReferencableUpdate,
     PageContentUpdate,
 )
+from src.app.models.enums import DocumentType
 from tests.factories.seo import (
     BriefFactory,
     ContentOptimizationFactory,
+    DocumentRelationFactory,
     EditablePageContentFactory,
 )
 from tests.factories.user import TenantFactory, UserFactory
@@ -250,7 +252,11 @@ class TestContentOptimizationCRUDInitializeFromBrief:
 
         # Initialize from brief
         initialized = await crud_content_optimization.initialize_from_brief(db_session, content_opt)
-        stmt = select(ContentOptimization).where(ContentOptimization.id == initialized.id).options(selectinload(ContentOptimization.page_contents))
+        stmt = (
+            select(ContentOptimization)
+            .where(ContentOptimization.id == initialized.id)
+            .options(selectinload(ContentOptimization.page_contents))
+        )
         initialized = (await db_session.execute(stmt)).scalar_one()
 
         assert initialized.status == "draft"
@@ -277,7 +283,11 @@ class TestContentOptimizationCRUDInitializeFromBrief:
         # Initialize twice
         first = await crud_content_optimization.initialize_from_brief(db_session, content_opt)
 
-        stmt = select(ContentOptimization).where(ContentOptimization.id == first.id).options(selectinload(ContentOptimization.page_contents))
+        stmt = (
+            select(ContentOptimization)
+            .where(ContentOptimization.id == first.id)
+            .options(selectinload(ContentOptimization.page_contents))
+        )
         first = (await db_session.execute(stmt)).scalar_one()
 
         first_snapshot_id = first.page_snapshot_id
@@ -286,7 +296,11 @@ class TestContentOptimizationCRUDInitializeFromBrief:
         pc_ids = [pc.id for pc in first.page_contents]
 
         second = await crud_content_optimization.initialize_from_brief(db_session, first)
-        stmt = select(ContentOptimization).where(ContentOptimization.id == second.id).options(selectinload(ContentOptimization.page_contents))
+        stmt = (
+            select(ContentOptimization)
+            .where(ContentOptimization.id == second.id)
+            .options(selectinload(ContentOptimization.page_contents))
+        )
         second = (await db_session.execute(stmt)).scalar_one()
 
         assert second.page_snapshot_id == first_snapshot_id
@@ -335,7 +349,11 @@ class TestContentOptimizationCRUDInitializeFromBrief:
 
         # Initialize from brief
         initialized = await crud_content_optimization.initialize_from_brief(db_session, content_opt)
-        stmt = select(ContentOptimization).where(ContentOptimization.id == initialized.id).options(selectinload(ContentOptimization.page_contents))
+        stmt = (
+            select(ContentOptimization)
+            .where(ContentOptimization.id == initialized.id)
+            .options(selectinload(ContentOptimization.page_contents))
+        )
         initialized = (await db_session.execute(stmt)).scalar_one()
 
         # Verify cloned fields
@@ -397,9 +415,7 @@ class TestContentOptimizationCRUDGetByTenant:
             await crud_content_optimization.create(db_session, obj_in=create_data)
 
         # Get by tenant
-        results = await crud_content_optimization.get_by_tenant(
-            db_session, tenant_id=tenant.id
-        )
+        results = await crud_content_optimization.get_by_tenant(db_session, tenant_id=tenant.id)
 
         assert len(results) == 3
         assert all(r.tenant_id == tenant.id for r in results)
@@ -410,9 +426,7 @@ class TestContentOptimizationCRUDGetByTenant:
         test_tenant,
     ):
         """Test that get_by_tenant returns empty list when no ContentOptimizations exist."""
-        results = await crud_content_optimization.get_by_tenant(
-            db_session, tenant_id=test_tenant.id
-        )
+        results = await crud_content_optimization.get_by_tenant(db_session, tenant_id=test_tenant.id)
 
         assert results == []
 
@@ -447,9 +461,7 @@ class TestContentOptimizationCRUDGetByTenant:
         await crud_content_optimization.delete(db_session, id=co1.id)
 
         # Get by tenant
-        results = await crud_content_optimization.get_by_tenant(
-            db_session, tenant_id=tenant.id
-        )
+        results = await crud_content_optimization.get_by_tenant(db_session, tenant_id=tenant.id)
 
         assert len(results) == 1
 
@@ -475,9 +487,7 @@ class TestContentOptimizationCRUDGetByTenant:
             await crud_content_optimization.create(db_session, obj_in=create_data)
 
         # Test pagination
-        results = await crud_content_optimization.get_by_tenant(
-            db_session, tenant_id=tenant.id, skip=2, limit=2
-        )
+        results = await crud_content_optimization.get_by_tenant(db_session, tenant_id=tenant.id, skip=2, limit=2)
 
         assert len(results) == 2
 
@@ -504,24 +514,34 @@ class TestContentOptimizationCRUDGetByTenant:
             co1 = ContentOptimizationFactory.build(
                 tenant=tenant1,
                 created_by=test_user,
-                brief=brief1,
             )
             db_session.add(co1)
+            db_session.add(
+                DocumentRelationFactory.build(
+                    source_document=co1,
+                    target_document=brief1,
+                    relation_type=DocumentType.BRIEF,
+                )
+            )
         await db_session.commit()
 
         for _ in range(2):
             co2 = ContentOptimizationFactory.build(
                 tenant=tenant2,
                 created_by=test_user,
-                brief=brief2,
             )
             db_session.add(co2)
+            db_session.add(
+                DocumentRelationFactory.build(
+                    source_document=co2,
+                    target_document=brief2,
+                    relation_type=DocumentType.BRIEF,
+                )
+            )
         await db_session.commit()
 
         # Get by tenant 1
-        tenant1_results = await crud_content_optimization.get_by_tenant(
-            db_session, tenant_id=tenant1.id
-        )
+        tenant1_results = await crud_content_optimization.get_by_tenant(db_session, tenant_id=tenant1.id)
 
         assert len(tenant1_results) == 3
         assert all(r.tenant_id == tenant1.id for r in tenant1_results)
@@ -554,24 +574,34 @@ class TestContentOptimizationCRUDGetMultiByOwner:
             co1 = ContentOptimizationFactory.build(
                 tenant=tenant,
                 created_by=user1,
-                brief=test_brief,
             )
             db_session.add(co1)
+            db_session.add(
+                DocumentRelationFactory.build(
+                    source_document=co1,
+                    target_document=test_brief,
+                    relation_type=DocumentType.BRIEF,
+                )
+            )
         await db_session.commit()
 
         for _ in range(2):
             co2 = ContentOptimizationFactory.build(
                 tenant=tenant,
                 created_by=user2,
-                brief=test_brief,
             )
             db_session.add(co2)
+            db_session.add(
+                DocumentRelationFactory.build(
+                    source_document=co2,
+                    target_document=test_brief,
+                    relation_type=DocumentType.BRIEF,
+                )
+            )
         await db_session.commit()
 
         # Get by owner
-        user1_results = await crud_content_optimization.get_multi_by_owner(
-            db_session, owner_id=user1.id
-        )
+        user1_results = await crud_content_optimization.get_multi_by_owner(db_session, owner_id=user1.id)
 
         assert len(user1_results) == 3
         assert all(r.created_by_id == user1.id for r in user1_results)
@@ -592,15 +622,19 @@ class TestContentOptimizationCRUDGetMultiByOwner:
         for _ in range(5):
             co = ContentOptimizationFactory.build(
                 created_by=user,
-                brief=test_brief,
             )
             db_session.add(co)
+            db_session.add(
+                DocumentRelationFactory.build(
+                    source_document=co,
+                    target_document=test_brief,
+                    relation_type=DocumentType.BRIEF,
+                )
+            )
         await db_session.commit()
 
         # Test pagination
-        results = await crud_content_optimization.get_multi_by_owner(
-            db_session, owner_id=user.id, skip=1, limit=3
-        )
+        results = await crud_content_optimization.get_multi_by_owner(db_session, owner_id=user.id, skip=1, limit=3)
 
         assert len(results) == 3
 
@@ -780,10 +814,7 @@ class TestPageContentCRUDMultiCreate:
         test_content_optimization,
     ):
         """Test successful creation of multiple PageContent items with distributed positions."""
-        page_contents = [
-            PageContentCreate(type="heading", content=f"Heading {i}", level=2)
-            for i in range(3)
-        ]
+        page_contents = [PageContentCreate(type="heading", content=f"Heading {i}", level=2) for i in range(3)]
         multi_create_data = MultiPageContentCreate(page_contents=page_contents)
 
         results = await crud_page_content.multi_create(
@@ -821,10 +852,7 @@ class TestPageContentCRUDMultiCreate:
         await db_session.commit()
 
         # Create contents between
-        page_contents = [
-            PageContentCreate(type="paragraph", content=f"Content {i}")
-            for i in range(3)
-        ]
+        page_contents = [PageContentCreate(type="paragraph", content=f"Content {i}") for i in range(3)]
         multi_create_data = MultiPageContentCreate(
             page_contents=page_contents,
             prev_position=positions[0],
@@ -867,10 +895,7 @@ class TestPageContentCRUDMultiCreate:
         test_content_optimization,
     ):
         """Test multi_create preserves input order in positions."""
-        page_contents = [
-            PageContentCreate(type="paragraph", content=f"Item {i}")
-            for i in range(5)
-        ]
+        page_contents = [PageContentCreate(type="paragraph", content=f"Item {i}") for i in range(5)]
         multi_create_data = MultiPageContentCreate(page_contents=page_contents)
 
         results = await crud_page_content.multi_create(
@@ -973,9 +998,7 @@ class TestPageContentCRUDMultiGet:
         await crud_page_content.multi_delete(db_session, db_ids=[pc_to_delete.id])
 
         # Should succeed with include_deleted=True
-        results = await crud_page_content.multi_get(
-            db_session, db_ids=[pc_to_delete.id], include_deleted=True
-        )
+        results = await crud_page_content.multi_get(db_session, db_ids=[pc_to_delete.id], include_deleted=True)
 
         assert len(results) == 1
         assert results[0].id == pc_to_delete.id
@@ -1067,13 +1090,8 @@ class TestPageContentCRUDMultiUpdate:
         co = test_content_optimization_with_page_contents
         pcs = co.page_contents[:3]
 
-        updates = [
-            PageContentReferencableUpdate(id=pc.id, content=f"Updated {i}")
-            for i, pc in enumerate(pcs)
-        ]
-        results = await crud_page_content.multi_update(
-            db_session, db_objs=pcs, obj_ins=updates
-        )
+        updates = [PageContentReferencableUpdate(id=pc.id, content=f"Updated {i}") for i, pc in enumerate(pcs)]
+        results = await crud_page_content.multi_update(db_session, db_objs=pcs, obj_ins=updates)
 
         assert len(results) == 3
         for i, r in enumerate(results):
@@ -1088,14 +1106,10 @@ class TestPageContentCRUDMultiUpdate:
         co = test_content_optimization_with_page_contents
         pcs = co.page_contents[:3]
 
-        updates = [
-            PageContentReferencableUpdate(id=pcs[0].id, content="Update 1")
-        ]  # Only 1 update for 3 objects
+        updates = [PageContentReferencableUpdate(id=pcs[0].id, content="Update 1")]  # Only 1 update for 3 objects
 
         with pytest.raises(ValueError) as exc_info:
-            await crud_page_content.multi_update(
-                db_session, db_objs=pcs, obj_ins=updates
-            )
+            await crud_page_content.multi_update(db_session, db_objs=pcs, obj_ins=updates)
 
         assert "same length" in str(exc_info.value)
 
@@ -1114,9 +1128,7 @@ class TestPageContentCRUDMultiUpdate:
         ]
 
         with pytest.raises(ValueError) as exc_info:
-            await crud_page_content.multi_update(
-                db_session, db_objs=pcs, obj_ins=updates
-            )
+            await crud_page_content.multi_update(db_session, db_objs=pcs, obj_ins=updates)
 
         assert "same IDs" in str(exc_info.value)
 
@@ -1178,9 +1190,7 @@ class TestPageContentCRUDMultiDelete:
         await crud_page_content.multi_delete(db_session, db_ids=[pc_id])
 
         # Get the deleted item with include_deleted
-        results = await crud_page_content.multi_get(
-            db_session, db_ids=[pc_id], include_deleted=True
-        )
+        results = await crud_page_content.multi_get(db_session, db_ids=[pc_id], include_deleted=True)
 
         assert results[0].updated_at >= original_updated_at
 
@@ -1290,9 +1300,7 @@ class TestPageContentCRUDGetAboveBelow:
         co = test_content_optimization_with_page_contents
         middle_pc = co.page_contents[2]  # Middle item
 
-        above, below = await crud_page_content.get_above_below(
-            db_session, db_obj=middle_pc, n=1
-        )
+        above, below = await crud_page_content.get_above_below(db_session, db_obj=middle_pc, n=1)
 
         assert len(above) == 1
         assert len(below) == 1
@@ -1310,9 +1318,7 @@ class TestPageContentCRUDGetAboveBelow:
         co = test_content_optimization_with_page_contents
         first_pc = co.page_contents[0]
 
-        above, below = await crud_page_content.get_above_below(
-            db_session, db_obj=first_pc, n=1
-        )
+        above, below = await crud_page_content.get_above_below(db_session, db_obj=first_pc, n=1)
 
         assert len(above) == 0
         assert len(below) == 1
@@ -1326,9 +1332,7 @@ class TestPageContentCRUDGetAboveBelow:
         co = test_content_optimization_with_page_contents
         last_pc = co.page_contents[-1]
 
-        above, below = await crud_page_content.get_above_below(
-            db_session, db_obj=last_pc, n=1
-        )
+        above, below = await crud_page_content.get_above_below(db_session, db_obj=last_pc, n=1)
 
         assert len(above) == 1
         assert len(below) == 0
@@ -1342,9 +1346,7 @@ class TestPageContentCRUDGetAboveBelow:
         co = test_content_optimization_with_page_contents
         middle_pc = co.page_contents[2]
 
-        above, below = await crud_page_content.get_above_below(
-            db_session, db_obj=middle_pc, n=2
-        )
+        above, below = await crud_page_content.get_above_below(db_session, db_obj=middle_pc, n=2)
 
         assert len(above) == 2
         assert len(below) == 2
@@ -1363,9 +1365,7 @@ class TestPageContentCRUDGetAboveBelow:
         await crud_page_content.multi_delete(db_session, db_ids=[above_pc.id])
         await db_session.refresh(middle_pc)
 
-        above, _ = await crud_page_content.get_above_below(
-            db_session, db_obj=middle_pc, n=1
-        )
+        above, _ = await crud_page_content.get_above_below(db_session, db_obj=middle_pc, n=1)
 
         # Should skip deleted item
         assert all(a.id != above_pc.id for a in above)
@@ -1439,9 +1439,7 @@ class TestPageContentCRUDGetByDocument:
         """Test get_by_document returns all items for document."""
         co = test_content_optimization_with_page_contents
 
-        results = await crud_page_content.get_by_document(
-            db_session, document_id=co.id
-        )
+        results = await crud_page_content.get_by_document(db_session, document_id=co.id)
 
         assert len(results) == 5
 
@@ -1453,9 +1451,7 @@ class TestPageContentCRUDGetByDocument:
         """Test get_by_document returns items ordered by position ascending."""
         co = test_content_optimization_with_page_contents
 
-        results = await crud_page_content.get_by_document(
-            db_session, document_id=co.id
-        )
+        results = await crud_page_content.get_by_document(db_session, document_id=co.id)
 
         positions = [r.position for r in results]
         assert positions == sorted(positions)
@@ -1472,9 +1468,7 @@ class TestPageContentCRUDGetByDocument:
         # Delete one item
         await crud_page_content.multi_delete(db_session, db_ids=[pc_to_delete.id])
 
-        results = await crud_page_content.get_by_document(
-            db_session, document_id=co.id
-        )
+        results = await crud_page_content.get_by_document(db_session, document_id=co.id)
 
         assert len(results) == 4
         assert all(r.id != pc_to_delete.id for r in results)
@@ -1487,8 +1481,6 @@ class TestPageContentCRUDGetByDocument:
         """Test get_by_document skip/limit work correctly."""
         co = test_content_optimization_with_page_contents
 
-        results = await crud_page_content.get_by_document(
-            db_session, document_id=co.id, skip=1, limit=2
-        )
+        results = await crud_page_content.get_by_document(db_session, document_id=co.id, skip=1, limit=2)
 
         assert len(results) == 2

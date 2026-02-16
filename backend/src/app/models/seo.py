@@ -91,6 +91,48 @@ class Document(UserTrackedBase):
         cascade="all, delete-orphan",
     )
 
+    # DocumentRelation relationships
+    outgoing_relations: Mapped[list["DocumentRelation"]] = relationship(
+        "DocumentRelation",
+        foreign_keys="[DocumentRelation.source_document_id]",
+        back_populates="source_document",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+    incoming_relations: Mapped[list["DocumentRelation"]] = relationship(
+        "DocumentRelation",
+        foreign_keys="[DocumentRelation.target_document_id]",
+        back_populates="target_document",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
+
+    def get_related_document(self, relation_type: "DocumentType") -> "Document | None":
+        """Get the first related target document of a given type."""
+        for rel in self.outgoing_relations:
+            if rel.relation_type == relation_type and not rel.is_deleted:
+                return rel.target_document
+        return None
+
+    def get_related_documents(self, relation_type: "DocumentType") -> list["Document"]:
+        """Get all related target documents of a given type."""
+        return [
+            rel.target_document
+            for rel in self.outgoing_relations
+            if rel.relation_type == relation_type and not rel.is_deleted
+        ]
+
+    def get_referencing_documents(
+        self, relation_type: "DocumentType | None" = None
+    ) -> list["Document"]:
+        """Get all documents that reference this document (reverse lookup)."""
+        return [
+            rel.source_document
+            for rel in self.incoming_relations
+            if not rel.is_deleted
+            and (relation_type is None or rel.relation_type == relation_type)
+        ]
+
     __mapper_args__ = {
         "polymorphic_on": type,
         "with_polymorphic": "*",  # lets you query Document and get all subclasses
@@ -112,6 +154,80 @@ class DocumentResource(Base):
     )
 
     document: Mapped["Document"] = relationship("Document", back_populates="resources")
+
+
+class DocumentRelation(Base):
+    """Directed relationship between two documents.
+
+    source_document_id: The document that HOLDS the relation (e.g., ContentOptimization)
+    target_document_id: The document being REFERENCED (e.g., Brief)
+    relation_type: The semantic type of the target document in this relationship
+    """
+
+    __tablename__ = "document_relations"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source_document_id",
+            "target_document_id",
+            "relation_type",
+            name="uq_document_relation_source_target_type",
+        ),
+        Index(
+            "ix_document_relation_source_type",
+            "source_document_id",
+            "relation_type",
+        ),
+        Index(
+            "ix_document_relation_target",
+            "target_document_id",
+        ),
+        Index(
+            "ix_document_relation_source_not_deleted",
+            "source_document_id",
+            "relation_type",
+            postgresql_where=text("is_deleted = false"),
+        ),
+        CheckConstraint(
+            "source_document_id != target_document_id",
+            name="ck_document_relation_no_self_ref",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    target_document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    relation_type: Mapped[DocumentType] = mapped_column(
+        SQLAlchemyEnum(
+            DocumentType,
+            name="document_type",
+            create_type=False,
+        ),
+        nullable=False,
+    )
+    metadata_: Mapped[dict[str, Any] | None] = mapped_column(
+        "metadata", JSONB, nullable=True, default=None
+    )
+
+    # Relationships
+    source_document: Mapped["Document"] = relationship(
+        "Document",
+        foreign_keys=[source_document_id],
+        back_populates="outgoing_relations",
+        lazy="noload",
+    )
+    target_document: Mapped["Document"] = relationship(
+        "Document",
+        foreign_keys=[target_document_id],
+        back_populates="incoming_relations",
+        lazy="joined",
+    )
 
 
 class Brief(Document):
@@ -191,11 +307,16 @@ class Brief(Document):
         primaryjoin="foreign(BriefCompetitor.document_id) == Brief.id",
         cascade="all, delete-orphan",
     )
-    content_optimizations: Mapped[list["ContentOptimization"]] = relationship(
-        "ContentOptimization",
-        back_populates="brief",
-        foreign_keys="[ContentOptimization.brief_id]",
-    )
+    @property
+    def content_optimizations(self) -> list["ContentOptimization"]:
+        """Get ContentOptimizations that reference this Brief via DocumentRelation."""
+        return [
+            cast("ContentOptimization", rel.source_document)
+            for rel in self.incoming_relations
+            if rel.relation_type == DocumentType.BRIEF
+            and not rel.is_deleted
+            and rel.source_document.type == DocumentType.CONTENT_OPTIMIZATION
+        ]
 
     # Non-mapped attributes
     _url: ClassVar[str | None] = None
@@ -332,9 +453,6 @@ class ContentOptimization(Document):
         index=True,
         autoincrement=False,
     )
-    brief_id: Mapped[int | None] = mapped_column(
-        ForeignKey("brief.id"), index=True, nullable=True
-    )
     page_snapshot_id: Mapped[int | None] = mapped_column(
         ForeignKey("page_snapshot.id"), index=True, nullable=True
     )
@@ -343,12 +461,6 @@ class ContentOptimization(Document):
     meta_description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Relationships
-    brief: Mapped["Brief | None"] = relationship(
-        "Brief",
-        foreign_keys=[brief_id],
-        lazy="selectin",
-    )
-
     page_snapshot: Mapped["PageSnapshot"] = relationship(
         "PageSnapshot",
         back_populates="content_optimizations",
@@ -361,12 +473,25 @@ class ContentOptimization(Document):
     )
 
     @property
+    def brief(self) -> "Brief | None":
+        """Get the associated Brief through DocumentRelation."""
+        doc = self.get_related_document(DocumentType.BRIEF)
+        if doc and doc.type == DocumentType.BRIEF:
+            return cast("Brief", doc)
+        return None
+
+    @property
+    def brief_id(self) -> int | None:
+        """Backward-compatible brief_id accessor via DocumentRelation."""
+        brief = self.brief
+        return brief.id if brief else None
+
+    @property
     def tracked_page_url(self) -> str | None:
         """Get the URL of the tracked page associated with this content optimization."""
         if self.brief and self.brief.tracked_pages:
             return self.brief.tracked_pages[0].main_url
         elif self.page_snapshot and self.page_snapshot.tracked_page:
-            # TODO: This part might be problematic
             return self.page_snapshot.tracked_page.main_url
         return None
 

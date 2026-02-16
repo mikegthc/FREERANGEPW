@@ -167,9 +167,7 @@ class TestJSONStringDecoderCrossChunk:
             "lone_backslash_then_backslash",
         ],
     )
-    def test_basic_escape_split(
-        self, chunks: list[str], expected: str
-    ) -> None:
+    def test_basic_escape_split(self, chunks: list[str], expected: str) -> None:
         """Test basic escapes split at backslash boundary."""
         decoder = JSONStringDecoder()
         result = "".join(decoder.feed(chunk) for chunk in chunks)
@@ -192,9 +190,7 @@ class TestJSONStringDecoderCrossChunk:
             "split_at_backslash",
         ],
     )
-    def test_unicode_escape_split(
-        self, chunks: list[str], expected: str
-    ) -> None:
+    def test_unicode_escape_split(self, chunks: list[str], expected: str) -> None:
         """Test Unicode escapes split at various positions."""
         decoder = JSONStringDecoder()
         result = "".join(decoder.feed(chunk) for chunk in chunks)
@@ -234,9 +230,7 @@ class TestJSONStringDecoderMalformed:
         ],
         ids=["backslash_x", "backslash_a", "backslash_z", "backslash_1"],
     )
-    def test_unknown_escape_passthrough(
-        self, input_str: str, expected: str
-    ) -> None:
+    def test_unknown_escape_passthrough(self, input_str: str, expected: str) -> None:
         """Test unknown escape sequences pass through as literals."""
         decoder = JSONStringDecoder()
         result = decoder.feed(input_str)
@@ -302,9 +296,7 @@ class TestReplacementStreamerBasic:
 
     def test_custom_markers(self) -> None:
         """Test streamer with custom marker strings."""
-        streamer = ReplacementStreamer(
-            begin_marker="[[START]]", end_marker="[[STOP]]"
-        )
+        streamer = ReplacementStreamer(begin_marker="[[START]]", end_marker="[[STOP]]")
         result = streamer.feed("[[START]]data[[STOP]]")
         assert "".join(result) == "data"
 
@@ -486,9 +478,7 @@ class TestMaskTextPatterns:
         ],
         ids=["v_prefix", "no_prefix", "two_parts", "four_parts"],
     )
-    def test_version_masking(
-        self, input_text: str, expected_label: str
-    ) -> None:
+    def test_version_masking(self, input_text: str, expected_label: str) -> None:
         """Test VERSION patterns are masked correctly."""
         masked, mapping = mask_text(input_text)
         assert f"__{expected_label}_" in masked
@@ -504,9 +494,7 @@ class TestMaskTextPatterns:
         ],
         ids=["single", "two_refs", "three_refs", "double_digit"],
     )
-    def test_citation_masking(
-        self, input_text: str, expected_label: str
-    ) -> None:
+    def test_citation_masking(self, input_text: str, expected_label: str) -> None:
         """Test CITATION patterns are masked correctly."""
         masked, mapping = mask_text(input_text)
         assert f"__{expected_label}_" in masked
@@ -637,9 +625,7 @@ class TestFindSelectionSpanMdawareBlockPrefixes:
         ],
         ids=["h2", "h3", "h1", "h6"],
     )
-    def test_atx_heading_stripped(
-        self, current: str, selection: str
-    ) -> None:
+    def test_atx_heading_stripped(self, current: str, selection: str) -> None:
         """Test ATX heading prefixes are stripped for matching."""
         result = find_selection_span_mdaware(current, selection)
         assert result is not None
@@ -653,9 +639,7 @@ class TestFindSelectionSpanMdawareBlockPrefixes:
         ],
         ids=["single_quote", "double_quote", "spaced_nested"],
     )
-    def test_blockquote_stripped(
-        self, current: str, selection: str
-    ) -> None:
+    def test_blockquote_stripped(self, current: str, selection: str) -> None:
         """Test blockquote prefixes are stripped for matching."""
         result = find_selection_span_mdaware(current, selection)
         assert result is not None
@@ -670,9 +654,7 @@ class TestFindSelectionSpanMdawareBlockPrefixes:
         ],
         ids=["dash", "asterisk", "plus", "indented"],
     )
-    def test_unordered_list_stripped(
-        self, current: str, selection: str
-    ) -> None:
+    def test_unordered_list_stripped(self, current: str, selection: str) -> None:
         """Test unordered list markers are stripped for matching."""
         result = find_selection_span_mdaware(current, selection)
         assert result is not None
@@ -686,9 +668,7 @@ class TestFindSelectionSpanMdawareBlockPrefixes:
         ],
         ids=["dot_notation", "paren_notation", "double_digit"],
     )
-    def test_ordered_list_stripped(
-        self, current: str, selection: str
-    ) -> None:
+    def test_ordered_list_stripped(self, current: str, selection: str) -> None:
         """Test ordered list markers are stripped for matching."""
         result = find_selection_span_mdaware(current, selection)
         assert result is not None
@@ -702,9 +682,7 @@ class TestFindSelectionSpanMdawareBlockPrefixes:
         ],
         ids=["unchecked", "checked_lower", "checked_upper"],
     )
-    def test_task_list_stripped(
-        self, current: str, selection: str
-    ) -> None:
+    def test_task_list_stripped(self, current: str, selection: str) -> None:
         """Test task list markers are stripped for matching."""
         result = find_selection_span_mdaware(current, selection)
         assert result is not None
@@ -729,9 +707,7 @@ class TestFindSelectionSpanMdawareInlineEmphasis:
         ],
         ids=["asterisk_bold", "underscore_bold", "asterisk_italic", "underscore_italic"],
     )
-    def test_emphasis_stripped(
-        self, current: str, selection: str
-    ) -> None:
+    def test_emphasis_stripped(self, current: str, selection: str) -> None:
         """Test inline emphasis markers are stripped for matching."""
         result = find_selection_span_mdaware(current, selection)
         assert result is not None
@@ -889,9 +865,7 @@ class TestJsonSanitizeAndLoadValid:
         ],
         ids=["simple", "multiple_keys", "nested", "with_list", "empty"],
     )
-    def test_valid_json_parsing(
-        self, raw_input: str, expected_obj: dict[str, Any]
-    ) -> None:
+    def test_valid_json_parsing(self, raw_input: str, expected_obj: dict[str, Any]) -> None:
         """Test valid JSON is parsed correctly."""
         result, error = json_sanitize_and_load(raw_input)
         assert result == expected_obj
@@ -917,9 +891,7 @@ class TestJsonSanitizeAndLoadExtraction:
         ],
         ids=["text_before", "text_after", "nested_with_text", "whitespace_padded"],
     )
-    def test_json_extraction(
-        self, raw_input: str, expected_obj: dict[str, Any]
-    ) -> None:
+    def test_json_extraction(self, raw_input: str, expected_obj: dict[str, Any]) -> None:
         """Test JSON is extracted from surrounding text."""
         result, error = json_sanitize_and_load(raw_input)
         assert result == expected_obj

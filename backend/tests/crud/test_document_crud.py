@@ -1163,7 +1163,9 @@ class TestDocumentResourceCRUDGetAllByType:
 
         await db_session.commit()
 
-        result = await crud_document_resources.get_all_by_type(db_session, document_id=document.id, resource_type="image")
+        result = await crud_document_resources.get_all_by_type(
+            db_session, document_id=document.id, resource_type="image"
+        )
 
         assert len(result) == 3
         for res in result:
@@ -1192,7 +1194,9 @@ class TestDocumentResourceCRUDGetAllByType:
 
         await db_session.commit()
 
-        result = await crud_document_resources.get_all_by_type(db_session, document_id=document.id, resource_type="image")
+        result = await crud_document_resources.get_all_by_type(
+            db_session, document_id=document.id, resource_type="image"
+        )
 
         assert len(result) == 2
 
@@ -1243,7 +1247,9 @@ class TestDocumentResourceCRUDGetAllByType:
         db_session.add(resource)
         await db_session.commit()
 
-        result = await crud_document_resources.get_all_by_type(db_session, document_id=document.id, resource_type="image")
+        result = await crud_document_resources.get_all_by_type(
+            db_session, document_id=document.id, resource_type="image"
+        )
 
         assert len(result) == 0
 
@@ -1267,7 +1273,9 @@ class TestDocumentResourceCRUDGetAllByType:
         db_session.add_all([resource1, resource2])
         await db_session.commit()
 
-        result = await crud_document_resources.get_all_by_type(db_session, document_id=document1.id, resource_type="image")
+        result = await crud_document_resources.get_all_by_type(
+            db_session, document_id=document1.id, resource_type="image"
+        )
 
         assert len(result) == 1
         assert result[0].document_id == document1.id
@@ -1476,6 +1484,8 @@ class TestDocumentResourceCRUDGetLatestByType:
         db_session: AsyncSession,
     ):
         """Test that get_latest_by_type() returns None for nonexistent document."""
-        result = await crud_document_resources.get_latest_by_type(db_session, document_id=99999, resource_type="analysis")
+        result = await crud_document_resources.get_latest_by_type(
+            db_session, document_id=99999, resource_type="analysis"
+        )
 
         assert result is None

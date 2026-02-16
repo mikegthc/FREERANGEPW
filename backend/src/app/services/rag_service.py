@@ -10,8 +10,13 @@ from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
 from langfuse import observe
 from loguru import logger
-from types_aiobotocore_bedrock_agent import AgentsforBedrockClient
-from types_aiobotocore_bedrock_agent_runtime import AgentsforBedrockRuntimeClient
+from types_aiobotocore_bedrock_agent import (
+    AgentsforBedrockClient,
+)
+from types_aiobotocore_bedrock_agent_runtime import (
+    AgentsforBedrockRuntimeClient,
+)
+from types_aiobotocore_bedrock_agent_runtime.type_defs import RetrieveResponseTypeDef
 
 from src.app.core.config import settings
 from src.app.core.utils.circuit_breaker import CircuitBreaker
@@ -164,7 +169,7 @@ class RAGService:
     # ------------------------------------------------------------------ #
     async def _execute_retrieve(
         self, kb_id: str, query_text: str, k: int
-    ) -> dict[str, Any]:
+    ) -> RetrieveResponseTypeDef:
         """Execute the Bedrock retrieve call.
 
         This method is separated to allow circuit breaker wrapping.

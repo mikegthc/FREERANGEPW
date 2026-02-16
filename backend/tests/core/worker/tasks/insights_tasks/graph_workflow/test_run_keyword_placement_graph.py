@@ -105,9 +105,7 @@ class TestRunKeywordPlacementGraphDependencyCheck:
             return_value={"status": "running"},
         ):
             # Act
-            result = await _run_keyword_placement_graph(
-                redis_client, document_id=document_id, force=False
-            )
+            result = await _run_keyword_placement_graph(redis_client, document_id=document_id, force=False)
 
             # Assert
             assert result == {
@@ -130,9 +128,7 @@ class TestRunKeywordPlacementGraphDependencyCheck:
             return_value={},
         ):
             # Act
-            result = await _run_keyword_placement_graph(
-                redis_client, document_id=document_id, force=False
-            )
+            result = await _run_keyword_placement_graph(redis_client, document_id=document_id, force=False)
 
             # Assert
             assert result == {
@@ -170,9 +166,7 @@ class TestRunKeywordPlacementGraphDependencyCheck:
             ),
         ):
             # Act
-            result = await _run_keyword_placement_graph(
-                redis_client, document_id=document_id, force=True
-            )
+            result = await _run_keyword_placement_graph(redis_client, document_id=document_id, force=True)
 
             # Assert - get_task_status_safely should not be called
             mock_get_status.assert_not_called()

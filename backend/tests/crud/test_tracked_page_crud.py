@@ -126,9 +126,7 @@ class TestTrackedPageCRUDGetByTenant:
             db_session.add(page)
         await db_session.commit()
 
-        result = await crud_tracked_pages.get_by_tenant(
-            db_session, tenant_id=test_tenant.id
-        )
+        result = await crud_tracked_pages.get_by_tenant(db_session, tenant_id=test_tenant.id)
 
         assert len(result) == 3
         assert all(page.tenant_id == test_tenant.id for page in result)
@@ -150,15 +148,11 @@ class TestTrackedPageCRUDGetByTenant:
         await db_session.commit()
 
         # Test limit
-        result_limited = await crud_tracked_pages.get_by_tenant(
-            db_session, tenant_id=test_tenant.id, limit=2
-        )
+        result_limited = await crud_tracked_pages.get_by_tenant(db_session, tenant_id=test_tenant.id, limit=2)
         assert len(result_limited) == 2
 
         # Test skip
-        result_skipped = await crud_tracked_pages.get_by_tenant(
-            db_session, tenant_id=test_tenant.id, skip=3, limit=10
-        )
+        result_skipped = await crud_tracked_pages.get_by_tenant(db_session, tenant_id=test_tenant.id, skip=3, limit=10)
         assert len(result_skipped) == 2
 
     async def test_get_by_tenant_excludes_soft_deleted(
@@ -184,9 +178,7 @@ class TestTrackedPageCRUDGetByTenant:
         db_session.add_all([active_page, deleted_page])
         await db_session.commit()
 
-        result = await crud_tracked_pages.get_by_tenant(
-            db_session, tenant_id=test_tenant.id
-        )
+        result = await crud_tracked_pages.get_by_tenant(db_session, tenant_id=test_tenant.id)
 
         assert len(result) == 1
         assert result[0].main_url == "https://example.com/active"
@@ -216,9 +208,7 @@ class TestTrackedPageCRUDGetByTenant:
         db_session.add_all([page1, page2])
         await db_session.commit()
 
-        result = await crud_tracked_pages.get_by_tenant(
-            db_session, tenant_id=test_tenant.id
-        )
+        result = await crud_tracked_pages.get_by_tenant(db_session, tenant_id=test_tenant.id)
 
         assert len(result) == 1
         assert result[0].tenant_id == test_tenant.id
@@ -229,9 +219,7 @@ class TestTrackedPageCRUDGetByTenant:
         test_tenant: Tenant,
     ) -> None:
         """Test that get_by_tenant returns empty list when no pages exist."""
-        result = await crud_tracked_pages.get_by_tenant(
-            db_session, tenant_id=test_tenant.id
-        )
+        result = await crud_tracked_pages.get_by_tenant(db_session, tenant_id=test_tenant.id)
 
         assert result == []
 

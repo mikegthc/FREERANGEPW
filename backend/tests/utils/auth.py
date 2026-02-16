@@ -38,9 +38,7 @@ async def create_test_user(
     return user
 
 
-async def create_test_tenant(
-    db: AsyncSession, name: str = "Test Tenant", domain: str = "test.com", **kwargs
-) -> Tenant:
+async def create_test_tenant(db: AsyncSession, name: str = "Test Tenant", domain: str = "test.com", **kwargs) -> Tenant:
     """Create a test tenant."""
     tenant = Tenant(name=name, domain=domain, **kwargs)
     db.add(tenant)
@@ -49,9 +47,7 @@ async def create_test_tenant(
     return tenant
 
 
-async def create_test_tenant_user(
-    db: AsyncSession, user: User, tenant: Tenant, role: str = "user"
-) -> TenantUser:
+async def create_test_tenant_user(db: AsyncSession, user: User, tenant: Tenant, role: str = "user") -> TenantUser:
     """Create a test tenant user relationship."""
     tenant_user = TenantUser(user=user, tenant=tenant, role=role)
     db.add(tenant_user)
@@ -65,14 +61,10 @@ def create_access_token(user_id: int, expires_delta: timedelta | None = None) ->
     if expires_delta:
         expire = datetime.now(UTC) + expires_delta
     else:
-        expire = datetime.now(UTC) + timedelta(
-            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
-        )
+        expire = datetime.now(UTC) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
 
     to_encode = {"exp": expire, "sub": str(user_id), "type": "access"}
-    encoded_jwt = jwt.encode(
-        to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM
-    )
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt
 
 
@@ -80,9 +72,7 @@ def create_refresh_token(user_id: int) -> str:
     """Create refresh token for testing."""
     expire = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode = {"exp": expire, "sub": str(user_id), "type": "refresh"}
-    encoded_jwt = jwt.encode(
-        to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM
-    )
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt
 
 

@@ -26,6 +26,7 @@ from src.app.models.tenant_user import TenantUser
 from src.app.models.user import User
 from src.app.schemas.token import TokenPayload
 from src.app.services.ai_service import AIService
+from src.app.services.content_optimization_service import ContentRewriteService
 from src.app.services.rag_service import RAGService
 
 reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login/access-token")
@@ -113,6 +114,13 @@ async def get_ai_service() -> AIService:
         raise HTTPException(status_code=500, detail="OpenAI API key is not configured")
 
     return AIService(api_key=settings.OPENAI_API_KEY)
+
+
+async def get_content_rewrite_service(
+    ai_service: AIService = Depends(get_ai_service),
+) -> ContentRewriteService:
+    """Get the content rewrite service."""
+    return ContentRewriteService(ai_service=ai_service)
 
 
 async def get_fast_mail() -> FastMail:

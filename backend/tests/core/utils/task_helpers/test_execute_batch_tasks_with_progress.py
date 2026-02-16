@@ -541,9 +541,7 @@ class TestExecuteBatchTasksRedisInitialization:
         )
 
         # Old status should be replaced
-        status = await cast(
-            Awaitable[str | None], redis_client.hget(task_key, "status")
-        )
+        status = await cast(Awaitable[str | None], redis_client.hget(task_key, "status"))
         assert status is not None
         assert status != b"old_status"
 

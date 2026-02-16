@@ -90,9 +90,7 @@ class TestGetRelatedQuestionsErrorResponses:
         sample_semrush_keyword_request: SemrushKeywordRequest,
     ) -> None:
         """Test that timeout exception returns error response (wrapped by circuit breaker)."""
-        respx.get(SEMRUSH_API_URL).mock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
+        respx.get(SEMRUSH_API_URL).mock(side_effect=httpx.TimeoutException("Request timed out"))
 
         result = await semrush_service_real_mode.get_related_questions(sample_semrush_keyword_request)
 
@@ -108,9 +106,7 @@ class TestGetRelatedQuestionsErrorResponses:
         sample_semrush_keyword_request: SemrushKeywordRequest,
     ) -> None:
         """Test that connection error returns error response (wrapped by circuit breaker)."""
-        respx.get(SEMRUSH_API_URL).mock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
+        respx.get(SEMRUSH_API_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
 
         result = await semrush_service_real_mode.get_related_questions(sample_semrush_keyword_request)
 

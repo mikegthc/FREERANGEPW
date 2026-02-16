@@ -103,9 +103,7 @@ class TestSafeHset:
         assert 0 < ttl <= 60
 
     @pytest.mark.parametrize("expire_seconds", [60, 300, 3600, 86400])
-    async def test_hset_custom_expiration(
-        self, redis_client: FakeRedis, expire_seconds: int
-    ) -> None:
+    async def test_hset_custom_expiration(self, redis_client: FakeRedis, expire_seconds: int) -> None:
         """Test hset with various custom expiration values."""
         await safe_hset(redis_client, "test:key", "field1", "value1", expire_seconds=expire_seconds)
 
@@ -160,9 +158,7 @@ class TestSafeHmset:
         ],
         ids=["numbers", "booleans", "none_mixed"],
     )
-    async def test_hmset_converts_all_values_to_strings(
-        self, redis_client: FakeRedis, mapping: dict[str, Any]
-    ) -> None:
+    async def test_hmset_converts_all_values_to_strings(self, redis_client: FakeRedis, mapping: dict[str, Any]) -> None:
         """Test that hmset converts all mapping values to strings."""
         result = await safe_hmset(redis_client, "test:key", mapping)
 
@@ -224,9 +220,7 @@ class TestSafeHget:
         ],
         ids=["none", "string", "int", "dict", "list"],
     )
-    async def test_hget_custom_default_values(
-        self, redis_client: FakeRedis, default: Any, expected: Any
-    ) -> None:
+    async def test_hget_custom_default_values(self, redis_client: FakeRedis, default: Any, expected: Any) -> None:
         """Test that hget returns custom default for missing keys."""
         result = await safe_hget(redis_client, "nonexistent:key", "field", default=default)
 
@@ -269,9 +263,7 @@ class TestSafeHgetall:
 
         assert result == {}
 
-    async def test_hgetall_nonexistent_key_returns_custom_default(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_hgetall_nonexistent_key_returns_custom_default(self, redis_client: FakeRedis) -> None:
         """Test that hgetall returns custom default when key doesn't exist."""
         default = {"status": "unknown"}
 
@@ -422,15 +414,11 @@ class TestCheckKeyType:
         assert is_correct is False
         assert value is None
 
-    async def test_check_key_type_nonexistent_returns_false_with_default(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_check_key_type_nonexistent_returns_false_with_default(self, redis_client: FakeRedis) -> None:
         """Test that check_key_type returns False with default for nonexistent key."""
         default = {"status": "missing"}
 
-        is_correct, value = await check_key_type(
-            redis_client, "nonexistent:key", "hash", default_value=default
-        )
+        is_correct, value = await check_key_type(redis_client, "nonexistent:key", "hash", default_value=default)
 
         assert is_correct is False
         assert value == default
@@ -444,9 +432,7 @@ class TestCheckKeyType:
         exists = await redis_client.exists("test:key")
         assert exists == 0
 
-    async def test_check_key_type_wrong_type_with_return_default_false(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_check_key_type_wrong_type_with_return_default_false(self, redis_client: FakeRedis) -> None:
         """Test check_key_type with return_default_if_wrong_type=False returns False.
 
         Note: The implementation catches TypeError internally, so it returns (False, default)
@@ -454,9 +440,7 @@ class TestCheckKeyType:
         """
         await redis_client.set("test:key", "string_value")
 
-        is_correct, value = await check_key_type(
-            redis_client, "test:key", "hash", return_default_if_wrong_type=False
-        )
+        is_correct, value = await check_key_type(redis_client, "test:key", "hash", return_default_if_wrong_type=False)
 
         assert is_correct is False
         assert value is None
@@ -550,9 +534,7 @@ class TestIsValidKeyType:
 
         assert result is expected_result
 
-    async def test_is_valid_key_type_nonexistent_returns_false(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_is_valid_key_type_nonexistent_returns_false(self, redis_client: FakeRedis) -> None:
         """Test that is_valid_key_type returns False for nonexistent key."""
         result = await is_valid_key_type(redis_client, "nonexistent:key", "hash")
 
@@ -640,13 +622,9 @@ class TestUpdateTaskStatus:
         error = await cast(Awaitable[bytes | None], redis_client.hget("task:123", "error"))
         assert error == b"Connection timeout"
 
-    async def test_update_task_status_error_ignored_on_non_failed(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_update_task_status_error_ignored_on_non_failed(self, redis_client: FakeRedis) -> None:
         """Test that error is ignored when status is not 'failed'."""
-        await update_task_status(
-            redis_client, "task:123", "running", error="This should be ignored"
-        )
+        await update_task_status(redis_client, "task:123", "running", error="This should be ignored")
 
         error = await cast(Awaitable[bytes | None], redis_client.hget("task:123", "error"))
         assert error is None
@@ -679,9 +657,7 @@ class TestUpdateTaskStatus:
         assert user_id == b"123"
         assert project_id == b"456"
 
-    async def test_update_task_status_metadata_skips_reserved_keys(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_update_task_status_metadata_skips_reserved_keys(self, redis_client: FakeRedis) -> None:
         """Test that metadata doesn't override reserved keys."""
         metadata = {"status": "hacked", "progress": "hacked", "custom": "allowed"}
         await update_task_status(redis_client, "task:123", "running", progress=50, metadata=metadata)
@@ -694,9 +670,7 @@ class TestUpdateTaskStatus:
         assert progress == b"50"
         assert custom == b"allowed"
 
-    async def test_update_task_status_always_sets_updated_at(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_update_task_status_always_sets_updated_at(self, redis_client: FakeRedis) -> None:
         """Test that update_task_status always sets updated_at timestamp."""
         await update_task_status(redis_client, "task:123", "running")
 
@@ -720,9 +694,7 @@ class TestUpdateTaskStatus:
 class TestGetArqJobStatus:
     """Tests for get_arq_job_status() function."""
 
-    async def test_get_arq_job_status_nonexistent_returns_default(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_get_arq_job_status_nonexistent_returns_default(self, redis_client: FakeRedis) -> None:
         """Test that get_arq_job_status returns default for nonexistent job."""
         result = await get_arq_job_status(redis_client, "nonexistent_job_id")
 
@@ -732,15 +704,11 @@ class TestGetArqJobStatus:
         """Test that get_arq_job_status returns custom default."""
         custom_default = {"status": "not_found", "error": "Job missing"}
 
-        result = await get_arq_job_status(
-            redis_client, "nonexistent_job_id", default_value=custom_default
-        )
+        result = await get_arq_job_status(redis_client, "nonexistent_job_id", default_value=custom_default)
 
         assert result == custom_default
 
-    async def test_get_arq_job_status_hash_type_returns_all_fields(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_get_arq_job_status_hash_type_returns_all_fields(self, redis_client: FakeRedis) -> None:
         """Test that get_arq_job_status returns all fields for hash type."""
         await cast(
             Awaitable[int],
@@ -771,9 +739,7 @@ class TestGetArqJobStatus:
 
         assert result == {"status": "running", "progress": 50}
 
-    async def test_get_arq_job_status_string_type_plain_text(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_get_arq_job_status_string_type_plain_text(self, redis_client: FakeRedis) -> None:
         """Test that get_arq_job_status handles plain text string."""
         await redis_client.set("arq:job:job123", "completed")
 
@@ -792,9 +758,7 @@ class TestGetArqJobStatus:
         assert result["data_type"] == "binary"
         assert result["format"] == "pickle"
 
-    async def test_get_arq_job_status_decodes_bytes_keys_and_values(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_get_arq_job_status_decodes_bytes_keys_and_values(self, redis_client: FakeRedis) -> None:
         """Test that get_arq_job_status decodes bytes to strings."""
         await cast(
             Awaitable[int],
@@ -811,9 +775,7 @@ class TestGetArqJobStatus:
 
         assert result == {"field1": "value1", "field2": "value2"}
 
-    async def test_get_arq_job_status_unknown_type_returns_default(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_get_arq_job_status_unknown_type_returns_default(self, redis_client: FakeRedis) -> None:
         """Test that get_arq_job_status returns default for unknown type."""
         await cast(Awaitable[int], redis_client.lpush("arq:job:job123", "item1"))
 
@@ -821,9 +783,7 @@ class TestGetArqJobStatus:
 
         assert result == {"status": "unknown"}
 
-    async def test_get_arq_job_status_constructs_correct_key(
-        self, redis_client: FakeRedis
-    ) -> None:
+    async def test_get_arq_job_status_constructs_correct_key(self, redis_client: FakeRedis) -> None:
         """Test that get_arq_job_status uses correct key format."""
         await cast(Awaitable[int], redis_client.hset("arq:job:my_special_job_id", "status", "pending"))
 

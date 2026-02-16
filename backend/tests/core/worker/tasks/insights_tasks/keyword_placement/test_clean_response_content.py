@@ -14,16 +14,12 @@ from src.app.core.worker.tasks.insights_tasks.keyword_placement import KeywordPl
 class TestCleanResponseContentNoMarkdown:
     """Tests where content has no markdown markers."""
 
-    def test_clean_response_content_plain_text_returns_unchanged(
-        self, analyzer: KeywordPlacementAnalyzer
-    ) -> None:
+    def test_clean_response_content_plain_text_returns_unchanged(self, analyzer: KeywordPlacementAnalyzer) -> None:
         content = "1; 10, 20\n2; 30, 40"
         result = analyzer._clean_response_content(content)
         assert result == "1; 10, 20\n2; 30, 40"
 
-    def test_clean_response_content_empty_string_returns_empty(
-        self, analyzer: KeywordPlacementAnalyzer
-    ) -> None:
+    def test_clean_response_content_empty_string_returns_empty(self, analyzer: KeywordPlacementAnalyzer) -> None:
         result = analyzer._clean_response_content("")
         assert result == ""
 
@@ -43,9 +39,7 @@ class TestCleanResponseContentWithMarkdown:
         result = analyzer._clean_response_content(content)
         assert result == "2; 30, 40"
 
-    def test_clean_response_content_removes_language_specific_block(
-        self, analyzer: KeywordPlacementAnalyzer
-    ) -> None:
+    def test_clean_response_content_removes_language_specific_block(self, analyzer: KeywordPlacementAnalyzer) -> None:
         # ```python -> skip=True, continue
         # "1; 10, 20" -> skipped, skip=False
         # "2; 30, 40" -> kept
@@ -54,16 +48,12 @@ class TestCleanResponseContentWithMarkdown:
         result = analyzer._clean_response_content(content)
         assert result == "2; 30, 40"
 
-    def test_clean_response_content_removes_json_block(
-        self, analyzer: KeywordPlacementAnalyzer
-    ) -> None:
+    def test_clean_response_content_removes_json_block(self, analyzer: KeywordPlacementAnalyzer) -> None:
         content = "```json\ndata here\nmore data\n```"
         result = analyzer._clean_response_content(content)
         assert result == "more data"
 
-    def test_clean_response_content_multiple_code_blocks(
-        self, analyzer: KeywordPlacementAnalyzer
-    ) -> None:
+    def test_clean_response_content_multiple_code_blocks(self, analyzer: KeywordPlacementAnalyzer) -> None:
         # "before" -> kept (skip=False)
         # "```" -> skip=True, continue
         # "first block line1" -> skipped, skip=False

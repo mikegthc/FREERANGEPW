@@ -30,9 +30,7 @@ class TestRateLimiterCheckAndIncrement:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_check_and_increment_first_call_returns_not_limited_and_count_1(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_check_and_increment_first_call_returns_not_limited_and_count_1(self, arq_redis: ArqRedis) -> None:
         """First call returns (False, 1) - not rate limited with count of 1."""
         limiter = RateLimiter(arq_redis, document_id=42)
 
@@ -42,9 +40,7 @@ class TestRateLimiterCheckAndIncrement:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_check_and_increment_sets_ttl_on_first_call(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_check_and_increment_sets_ttl_on_first_call(self, arq_redis: ArqRedis) -> None:
         """TTL is set to WINDOW_SECONDS (10) on first call."""
         limiter = RateLimiter(arq_redis, document_id=42)
 
@@ -55,9 +51,7 @@ class TestRateLimiterCheckAndIncrement:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_check_and_increment_does_not_reset_ttl_on_subsequent_calls(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_check_and_increment_does_not_reset_ttl_on_subsequent_calls(self, arq_redis: ArqRedis) -> None:
         """TTL is only set on first call, not reset on subsequent calls."""
         limiter = RateLimiter(arq_redis, document_id=42)
 
@@ -117,9 +111,7 @@ class TestRateLimiterCheckAndIncrement:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_check_and_increment_increments_count_on_each_call(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_check_and_increment_increments_count_on_each_call(self, arq_redis: ArqRedis) -> None:
         """Count increases sequentially with each call."""
         limiter = RateLimiter(arq_redis, document_id=42)
 
@@ -133,9 +125,7 @@ class TestRateLimiterCheckAndIncrement:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_check_and_increment_returns_false_and_zero_on_redis_error(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_check_and_increment_returns_false_and_zero_on_redis_error(self, arq_redis: ArqRedis) -> None:
         """Returns (False, 0) when Redis operation raises an exception."""
         limiter = RateLimiter(arq_redis, document_id=42)
 
@@ -146,9 +136,7 @@ class TestRateLimiterCheckAndIncrement:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_check_and_increment_separate_document_ids_have_separate_counts(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_check_and_increment_separate_document_ids_have_separate_counts(self, arq_redis: ArqRedis) -> None:
         """Different document_ids maintain separate rate limit counters."""
         limiter1 = RateLimiter(arq_redis, document_id=1)
         limiter2 = RateLimiter(arq_redis, document_id=2)

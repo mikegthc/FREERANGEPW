@@ -86,9 +86,7 @@ class TestKeywordPlacementRequestMissingFields:
             "missing_language",
         ],
     )
-    def test_missing_required_field_raises_validation_error(
-        self, missing_field: str, valid_fields: dict
-    ) -> None:
+    def test_missing_required_field_raises_validation_error(self, missing_field: str, valid_fields: dict) -> None:
         with pytest.raises(ValidationError) as exc_info:
             KeywordPlacementRequest(**valid_fields)
         error_fields = [e["loc"][0] for e in exc_info.value.errors()]

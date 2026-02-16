@@ -179,7 +179,6 @@ class TestPerformanceMetricsCRUDGetByTimeframe:
         for m in metrics_list:
             await db_session.refresh(m)
 
-
         start_date = datetime.now() - timedelta(days=90)
         end_date = datetime.now()
         start_month = start_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)

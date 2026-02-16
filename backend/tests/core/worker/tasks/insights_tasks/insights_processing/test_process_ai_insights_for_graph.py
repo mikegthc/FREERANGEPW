@@ -126,9 +126,7 @@ class TestProcessAiInsightsForGraphTaskExecution:
             new_callable=AsyncMock,
             return_value={"status": "completed"},
         ) as mock_execute:
-            await process_ai_insights_for_graph(
-                redis_client, document_id=document_id, force=True
-            )
+            await process_ai_insights_for_graph(redis_client, document_id=document_id, force=True)
 
             call_kwargs = mock_execute.call_args[1]
             # function_args should be [redis, document_id, force]

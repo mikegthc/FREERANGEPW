@@ -87,9 +87,7 @@ class TestSerpQueryCRUDBasicOperations:
             device="mobile",
         )
 
-        updated = await crud_serp_queries.update(
-            db_session, db_obj=test_serp_query, obj_in=update_data
-        )
+        updated = await crud_serp_queries.update(db_session, db_obj=test_serp_query, obj_in=update_data)
 
         assert updated.device == "mobile"
         assert updated.id == test_serp_query.id
@@ -165,9 +163,7 @@ class TestSerpQueryCRUDGetByDocument:
             db_session.add(query)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_document(
-            db_session, document_id=test_brief.id
-        )
+        results = await crud_serp_queries.get_by_document(db_session, document_id=test_brief.id)
 
         assert len(results) == 3
         assert all(q.document_id == test_brief.id for q in results)
@@ -210,9 +206,7 @@ class TestSerpQueryCRUDGetByDocument:
 
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_document(
-            db_session, document_id=test_brief.id
-        )
+        results = await crud_serp_queries.get_by_document(db_session, document_id=test_brief.id)
 
         # Verify ordering (newest first)
         assert results[0].query == "newest query"
@@ -230,9 +224,7 @@ class TestSerpQueryCRUDGetByDocument:
             db_session.add(query)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_document(
-            db_session, document_id=test_brief.id, skip=2
-        )
+        results = await crud_serp_queries.get_by_document(db_session, document_id=test_brief.id, skip=2)
 
         assert len(results) == 3
 
@@ -247,9 +239,7 @@ class TestSerpQueryCRUDGetByDocument:
             db_session.add(query)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_document(
-            db_session, document_id=test_brief.id, limit=2
-        )
+        results = await crud_serp_queries.get_by_document(db_session, document_id=test_brief.id, limit=2)
 
         assert len(results) == 2
 
@@ -269,9 +259,7 @@ class TestSerpQueryCRUDGetByDocument:
         db_session.add(empty_brief)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_document(
-            db_session, document_id=empty_brief.id
-        )
+        results = await crud_serp_queries.get_by_document(db_session, document_id=empty_brief.id)
 
         assert results == []
 
@@ -280,9 +268,7 @@ class TestSerpQueryCRUDGetByDocument:
         db_session: AsyncSession,
     ) -> None:
         """Test returns empty list for non-existent document_id."""
-        results = await crud_serp_queries.get_by_document(
-            db_session, document_id=99999
-        )
+        results = await crud_serp_queries.get_by_document(db_session, document_id=99999)
 
         assert results == []
 
@@ -345,9 +331,7 @@ class TestSerpQueryCRUDGetLatestEntriesByDocument:
         db_session.add(empty_brief)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_latest_entries_by_document(
-            db_session, document_id=empty_brief.id
-        )
+        results = await crud_serp_queries.get_latest_entries_by_document(db_session, document_id=empty_brief.id)
 
         assert results == []
 
@@ -390,9 +374,7 @@ class TestSerpQueryCRUDGetLatestEntriesByDocument:
         db_session.add(new_entry)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_latest_entries_by_document(
-            db_session, document_id=test_brief.id
-        )
+        results = await crud_serp_queries.get_latest_entries_by_document(db_session, document_id=test_brief.id)
 
         # Should only return entry from newer query
         assert len(results) == 1
@@ -417,9 +399,7 @@ class TestSerpQueryCRUDGetByQueryText:
         db_session.add(query)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_query_text(
-            db_session, query_text="specific search term"
-        )
+        results = await crud_serp_queries.get_by_query_text(db_session, query_text="specific search term")
 
         assert len(results) >= 1
         assert all(q.query == "specific search term" for q in results)
@@ -430,9 +410,7 @@ class TestSerpQueryCRUDGetByQueryText:
         test_serp_query_with_entries: SerpQuery,
     ) -> None:
         """Test serp_entries are eager loaded."""
-        results = await crud_serp_queries.get_by_query_text(
-            db_session, query_text=test_serp_query_with_entries.query
-        )
+        results = await crud_serp_queries.get_by_query_text(db_session, query_text=test_serp_query_with_entries.query)
 
         assert len(results) >= 1
         for query in results:
@@ -456,9 +434,7 @@ class TestSerpQueryCRUDGetByQueryText:
         db_session.add(query2)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_query_text(
-            db_session, query_text=common_query
-        )
+        results = await crud_serp_queries.get_by_query_text(db_session, query_text=common_query)
 
         assert len(results) >= 2
         # First result should be newer
@@ -476,9 +452,7 @@ class TestSerpQueryCRUDGetByQueryText:
             db_session.add(query)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_query_text(
-            db_session, query_text=paginated_query, skip=1, limit=2
-        )
+        results = await crud_serp_queries.get_by_query_text(db_session, query_text=paginated_query, skip=1, limit=2)
 
         assert len(results) == 2
 
@@ -487,9 +461,7 @@ class TestSerpQueryCRUDGetByQueryText:
         db_session: AsyncSession,
     ) -> None:
         """Test non-matching text returns empty list."""
-        results = await crud_serp_queries.get_by_query_text(
-            db_session, query_text="nonexistent query text xyz123"
-        )
+        results = await crud_serp_queries.get_by_query_text(db_session, query_text="nonexistent query text xyz123")
 
         assert results == []
 
@@ -505,9 +477,7 @@ class TestSerpQueryCRUDGetHistoricalData:
         test_serp_query: SerpQuery,
     ) -> None:
         """Test returns dict with expected keys."""
-        result = await crud_serp_queries.get_historical_data(
-            db_session, query_text=test_serp_query.query
-        )
+        result = await crud_serp_queries.get_historical_data(db_session, query_text=test_serp_query.query)
 
         assert isinstance(result, dict)
         assert "query" in result
@@ -534,9 +504,7 @@ class TestSerpQueryCRUDGetHistoricalData:
         db_session: AsyncSession,
     ) -> None:
         """Test no data returns empty data_points."""
-        result = await crud_serp_queries.get_historical_data(
-            db_session, query_text="nonexistent historical query"
-        )
+        result = await crud_serp_queries.get_historical_data(db_session, query_text="nonexistent historical query")
 
         assert result["data_points"] == []
 
@@ -546,9 +514,7 @@ class TestSerpQueryCRUDGetHistoricalData:
         test_serp_query: SerpQuery,
     ) -> None:
         """Test response includes original query text."""
-        result = await crud_serp_queries.get_historical_data(
-            db_session, query_text=test_serp_query.query
-        )
+        result = await crud_serp_queries.get_historical_data(db_session, query_text=test_serp_query.query)
 
         assert result["query"] == test_serp_query.query
 
@@ -561,18 +527,12 @@ class TestSerpQueryCRUDGetByKeyword:
     async def test_get_by_keyword_returns_queries(
         self,
         db_session: AsyncSession,
-        test_brief_with_primary_keyword_and_serp: tuple[
-            Brief, BriefKeyword, Keyword, SerpQuery
-        ],
+        test_brief_with_primary_keyword_and_serp: tuple[Brief, BriefKeyword, Keyword, SerpQuery],
     ) -> None:
         """Test returns queries for briefs with matching primary keyword."""
-        _, _, keyword, serp_query = (
-            test_brief_with_primary_keyword_and_serp
-        )
+        _, _, keyword, serp_query = test_brief_with_primary_keyword_and_serp
 
-        results = await crud_serp_queries.get_by_keyword(
-            db_session, keyword_id=keyword.id
-        )
+        results = await crud_serp_queries.get_by_keyword(db_session, keyword_id=keyword.id)
 
         assert len(results) >= 1
         query_ids = [q.id for q in results]
@@ -603,23 +563,17 @@ class TestSerpQueryCRUDGetByKeyword:
         await db_session.commit()
 
         # Search by secondary keyword - should NOT return results
-        results = await crud_serp_queries.get_by_keyword(
-            db_session, keyword_id=secondary_keyword.id
-        )
+        results = await crud_serp_queries.get_by_keyword(db_session, keyword_id=secondary_keyword.id)
 
         assert len(results) == 0
 
     async def test_get_by_keyword_eager_loads_entries(
         self,
         db_session: AsyncSession,
-        test_brief_with_primary_keyword_and_serp: tuple[
-            Brief, BriefKeyword, Keyword, SerpQuery
-        ],
+        test_brief_with_primary_keyword_and_serp: tuple[Brief, BriefKeyword, Keyword, SerpQuery],
     ) -> None:
         """Test serp_entries are loaded."""
-        _, _, keyword, serp_query = (
-            test_brief_with_primary_keyword_and_serp
-        )
+        _, _, keyword, serp_query = test_brief_with_primary_keyword_and_serp
 
         # Add entries to the serp query
         entry = SerpEntryFactory.build(
@@ -632,9 +586,7 @@ class TestSerpQueryCRUDGetByKeyword:
         db_session.add(entry)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_keyword(
-            db_session, keyword_id=keyword.id
-        )
+        results = await crud_serp_queries.get_by_keyword(db_session, keyword_id=keyword.id)
 
         for query in results:
             # Should be accessible without lazy load error
@@ -661,13 +613,9 @@ class TestSerpQueryCRUDGetByKeyword:
         await db_session.commit()
 
         # Link keyword as primary to both briefs
-        bk1 = BriefKeywordFactory.build(
-            document=brief1, keyword=keyword, is_primary=True
-        )
+        bk1 = BriefKeywordFactory.build(document=brief1, keyword=keyword, is_primary=True)
         db_session.add(bk1)
-        bk2 = BriefKeywordFactory.build(
-            document=brief2, keyword=keyword, is_primary=True
-        )
+        bk2 = BriefKeywordFactory.build(document=brief2, keyword=keyword, is_primary=True)
         db_session.add(bk2)
         await db_session.commit()
 
@@ -681,9 +629,7 @@ class TestSerpQueryCRUDGetByKeyword:
         db_session.add(newer_query)
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_keyword(
-            db_session, keyword_id=keyword.id
-        )
+        results = await crud_serp_queries.get_by_keyword(db_session, keyword_id=keyword.id)
 
         assert len(results) >= 2
         assert results[0].created_at >= results[1].created_at
@@ -705,9 +651,7 @@ class TestSerpQueryCRUDGetByKeyword:
             db_session.add(brief)
             await db_session.commit()
 
-            bk = BriefKeywordFactory.build(
-                document=brief, keyword=keyword, is_primary=True
-            )
+            bk = BriefKeywordFactory.build(document=brief, keyword=keyword, is_primary=True)
             db_session.add(bk)
 
             query = SerpQueryFactory.build(document=brief, query=f"paginated {i}")
@@ -715,9 +659,7 @@ class TestSerpQueryCRUDGetByKeyword:
 
         await db_session.commit()
 
-        results = await crud_serp_queries.get_by_keyword(
-            db_session, keyword_id=keyword.id, skip=1, limit=2
-        )
+        results = await crud_serp_queries.get_by_keyword(db_session, keyword_id=keyword.id, skip=1, limit=2)
 
         assert len(results) == 2
 
@@ -726,9 +668,7 @@ class TestSerpQueryCRUDGetByKeyword:
         db_session: AsyncSession,
     ) -> None:
         """Test non-matching keyword_id returns empty list."""
-        results = await crud_serp_queries.get_by_keyword(
-            db_session, keyword_id=99999
-        )
+        results = await crud_serp_queries.get_by_keyword(db_session, keyword_id=99999)
 
         assert results == []
 
@@ -750,9 +690,7 @@ class TestSerpQueryCRUDGetByKeyword:
             db_session.add(brief)
             await db_session.commit()
 
-            bk = BriefKeywordFactory.build(
-                document=brief, keyword=keyword, is_primary=True
-            )
+            bk = BriefKeywordFactory.build(document=brief, keyword=keyword, is_primary=True)
             db_session.add(bk)
 
             query = SerpQueryFactory.build(document=brief, query=f"multi brief {i}")
@@ -761,9 +699,7 @@ class TestSerpQueryCRUDGetByKeyword:
             await db_session.refresh(query)
             created_queries.append(query)
 
-        results = await crud_serp_queries.get_by_keyword(
-            db_session, keyword_id=keyword.id
-        )
+        results = await crud_serp_queries.get_by_keyword(db_session, keyword_id=keyword.id)
 
         result_ids = [q.id for q in results]
         for created_query in created_queries:
@@ -778,18 +714,12 @@ class TestSerpQueryCRUDGetLatestByKeyword:
     async def test_get_latest_by_keyword_returns_single(
         self,
         db_session: AsyncSession,
-        test_brief_with_primary_keyword_and_serp: tuple[
-            Brief, BriefKeyword, Keyword, SerpQuery
-        ],
+        test_brief_with_primary_keyword_and_serp: tuple[Brief, BriefKeyword, Keyword, SerpQuery],
     ) -> None:
         """Test returns single most recent query."""
-        _, _, keyword, serp_query = (
-            test_brief_with_primary_keyword_and_serp
-        )
+        _, _, keyword, serp_query = test_brief_with_primary_keyword_and_serp
 
-        result = await crud_serp_queries.get_latest_by_keyword(
-            db_session, keyword_id=keyword.id
-        )
+        result = await crud_serp_queries.get_latest_by_keyword(db_session, keyword_id=keyword.id)
 
         assert result is not None
         assert result.id == serp_query.id
@@ -805,18 +735,14 @@ class TestSerpQueryCRUDGetLatestByKeyword:
         await db_session.commit()
         await db_session.refresh(keyword)
 
-        bk = BriefKeywordFactory.build(
-            document=test_brief, keyword=keyword, is_primary=False
-        )
+        bk = BriefKeywordFactory.build(document=test_brief, keyword=keyword, is_primary=False)
         db_session.add(bk)
 
         query = SerpQueryFactory.build(document=test_brief, query="non primary test")
         db_session.add(query)
         await db_session.commit()
 
-        result = await crud_serp_queries.get_latest_by_keyword(
-            db_session, keyword_id=keyword.id
-        )
+        result = await crud_serp_queries.get_latest_by_keyword(db_session, keyword_id=keyword.id)
 
         assert result is None
 
@@ -825,9 +751,7 @@ class TestSerpQueryCRUDGetLatestByKeyword:
         db_session: AsyncSession,
     ) -> None:
         """Test no match returns None."""
-        result = await crud_serp_queries.get_latest_by_keyword(
-            db_session, keyword_id=99999
-        )
+        result = await crud_serp_queries.get_latest_by_keyword(db_session, keyword_id=99999)
 
         assert result is None
 
@@ -862,9 +786,7 @@ class TestSerpQueryCRUDGetLatestByKeyword:
         await db_session.commit()
         await db_session.refresh(newer_query)
 
-        result = await crud_serp_queries.get_latest_by_keyword(
-            db_session, keyword_id=keyword.id
-        )
+        result = await crud_serp_queries.get_latest_by_keyword(db_session, keyword_id=keyword.id)
 
         assert result is not None
         assert result.id == newer_query.id
@@ -913,9 +835,7 @@ class TestSerpEntryCRUDBasicOperations:
 
         update_data = SerpEntryUpdate(rank=99, snippet="Updated snippet")
 
-        updated = await crud_serp_entries.update(
-            db_session, db_obj=entry, obj_in=update_data
-        )
+        updated = await crud_serp_entries.update(db_session, db_obj=entry, obj_in=update_data)
 
         assert updated.rank == 99
         assert updated.snippet == "Updated snippet"
@@ -981,9 +901,7 @@ class TestSerpEntryCRUDGetMultiByIds:
         db_session: AsyncSession,
     ) -> None:
         """Test all non-existent returns empty list."""
-        results = await crud_serp_entries.get_multi_by_ids(
-            db_session, ids=[0, -1]
-        )
+        results = await crud_serp_entries.get_multi_by_ids(db_session, ids=[0, -1])
 
         assert len(results) == 0
 
@@ -1001,9 +919,7 @@ class TestSerpEntryCRUDGetByQuery:
     ) -> None:
         """Test returns entries for query_id."""
         ids = {e.id for e in test_serp_entries}
-        results = await crud_serp_entries.get_by_query(
-            db_session, query_id=test_serp_query.id
-        )
+        results = await crud_serp_entries.get_by_query(db_session, query_id=test_serp_query.id)
         expected_ids = {e.id for e in results}
 
         assert len(results) == len(test_serp_entries)
@@ -1016,9 +932,7 @@ class TestSerpEntryCRUDGetByQuery:
         test_serp_entries: list[SerpEntry],
     ) -> None:
         """Test skip parameter works."""
-        results = await crud_serp_entries.get_by_query(
-            db_session, query_id=test_serp_query.id, skip=2
-        )
+        results = await crud_serp_entries.get_by_query(db_session, query_id=test_serp_query.id, skip=2)
 
         assert len(results) == len(test_serp_entries) - 2
 
@@ -1030,9 +944,7 @@ class TestSerpEntryCRUDGetByQuery:
     ) -> None:
         """Test limit parameter works."""
         # Ensure entries exist
-        results = await crud_serp_entries.get_by_query(
-            db_session, query_id=test_serp_query.id, limit=2
-        )
+        results = await crud_serp_entries.get_by_query(db_session, query_id=test_serp_query.id, limit=2)
 
         assert len(results) == 2
 
@@ -1047,9 +959,7 @@ class TestSerpEntryCRUDGetByQuery:
         db_session.add(empty_query)
         await db_session.commit()
 
-        results = await crud_serp_entries.get_by_query(
-            db_session, query_id=empty_query.id
-        )
+        results = await crud_serp_entries.get_by_query(db_session, query_id=empty_query.id)
 
         assert results == []
 
@@ -1087,9 +997,7 @@ class TestSerpEntryCRUDGetByDomain:
             db_session.add(entry)
         await db_session.commit()
 
-        results = await crud_serp_entries.get_by_domain(
-            db_session, domain=target_domain
-        )
+        results = await crud_serp_entries.get_by_domain(db_session, domain=target_domain)
 
         assert len(results) == 3
         assert all(e.domain == target_domain for e in results)
@@ -1135,9 +1043,7 @@ class TestSerpEntryCRUDGetByDomain:
             db_session.add(entry)
         await db_session.commit()
 
-        results = await crud_serp_entries.get_by_domain(
-            db_session, domain=domain, skip=1, limit=2
-        )
+        results = await crud_serp_entries.get_by_domain(db_session, domain=domain, skip=1, limit=2)
 
         assert len(results) == 2
 
@@ -1146,9 +1052,7 @@ class TestSerpEntryCRUDGetByDomain:
         db_session: AsyncSession,
     ) -> None:
         """Test non-matching domain returns empty list."""
-        results = await crud_serp_entries.get_by_domain(
-            db_session, domain="nonexistent-domain-xyz.com"
-        )
+        results = await crud_serp_entries.get_by_domain(db_session, domain="nonexistent-domain-xyz.com")
 
         assert results == []
 
@@ -1175,9 +1079,7 @@ class TestSerpEntryCRUDGetCompetitorAnalysis:
         db_session.add(entry)
         await db_session.commit()
 
-        result = await crud_serp_entries.get_competitor_analysis(
-            db_session, domain=domain
-        )
+        result = await crud_serp_entries.get_competitor_analysis(db_session, domain=domain)
 
         assert isinstance(result, dict)
         assert result["domain"] == domain
@@ -1205,9 +1107,7 @@ class TestSerpEntryCRUDGetCompetitorAnalysis:
             db_session.add(entry)
         await db_session.commit()
 
-        result = await crud_serp_entries.get_competitor_analysis(
-            db_session, domain=domain
-        )
+        result = await crud_serp_entries.get_competitor_analysis(db_session, domain=domain)
 
         assert result["total_rankings"] == 5
 
@@ -1230,9 +1130,7 @@ class TestSerpEntryCRUDGetCompetitorAnalysis:
             db_session.add(entry)
         await db_session.commit()
 
-        result = await crud_serp_entries.get_competitor_analysis(
-            db_session, domain=domain
-        )
+        result = await crud_serp_entries.get_competitor_analysis(db_session, domain=domain)
 
         assert result["average_position"] == 4.0
 
@@ -1256,9 +1154,7 @@ class TestSerpEntryCRUDGetCompetitorAnalysis:
             db_session.add(entry)
         await db_session.commit()
 
-        result = await crud_serp_entries.get_competitor_analysis(
-            db_session, domain=domain
-        )
+        result = await crud_serp_entries.get_competitor_analysis(db_session, domain=domain)
 
         assert result["ranking_distribution"]["1-3"] == 2
         assert result["ranking_distribution"]["4-10"] == 2
@@ -1282,9 +1178,7 @@ class TestSerpEntryCRUDGetCompetitorAnalysis:
         db_session.add(entry)
         await db_session.commit()
 
-        result = await crud_serp_entries.get_competitor_analysis(
-            db_session, domain=domain
-        )
+        result = await crud_serp_entries.get_competitor_analysis(db_session, domain=domain)
 
         assert result["visibility_score"] == 1.0
 
@@ -1293,9 +1187,7 @@ class TestSerpEntryCRUDGetCompetitorAnalysis:
         db_session: AsyncSession,
     ) -> None:
         """Test no entries returns zero metrics."""
-        result = await crud_serp_entries.get_competitor_analysis(
-            db_session, domain="empty-domain-xyz.com"
-        )
+        result = await crud_serp_entries.get_competitor_analysis(db_session, domain="empty-domain-xyz.com")
 
         assert result["total_rankings"] == 0
         assert result["average_position"] == 0

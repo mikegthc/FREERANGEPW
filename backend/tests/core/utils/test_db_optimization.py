@@ -102,7 +102,6 @@ class TestOptimizedTransactionPattern:
             assert session is not None
             assert isinstance(session, AsyncSession)
 
-
     async def test_exception_is_propagated(self) -> None:
         """Test that exceptions are propagated correctly."""
         with pytest.raises(ValueError, match="Test error"):
@@ -162,9 +161,7 @@ class TestDatabaseLockInitialization:
         ],
         ids=["numeric_resource", "uuid_resource", "no_resource", "empty_resource"],
     )
-    def test_full_lock_name_format(
-        self, lock_name: str, resource_id: str | None, expected_full_name: str
-    ) -> None:
+    def test_full_lock_name_format(self, lock_name: str, resource_id: str | None, expected_full_name: str) -> None:
         """Test full lock name is constructed correctly."""
         lock = DatabaseLock(lock_name, resource_id)
         assert lock.full_lock_name == expected_full_name
@@ -232,9 +229,7 @@ class TestDatabaseLockRegistry:
 class TestTaskNodeInitialization:
     """Tests for TaskNode initialization."""
 
-    async def test_init_basic(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_init_basic(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test basic TaskNode initialization."""
         node = TaskNode("test_task", async_success_func)
 
@@ -248,18 +243,14 @@ class TestTaskNodeInitialization:
         assert node.start_time is None
         assert node.end_time is None
 
-    async def test_init_with_args_kwargs(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_init_with_args_kwargs(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test TaskNode initialization with args and kwargs."""
         node = TaskNode("test_task", async_success_func, "arg1", "arg2", key1="val1")
 
         assert node.args == ("arg1", "arg2")
         assert node.kwargs == {"key1": "val1"}
 
-    async def test_unique_id_generated(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_unique_id_generated(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test that each TaskNode gets a unique ID."""
         node1 = TaskNode("task1", async_success_func)
         node2 = TaskNode("task2", async_success_func)
@@ -282,9 +273,7 @@ class TestTaskNodeInitialization:
 class TestTaskNodeExecution:
     """Tests for TaskNode execution."""
 
-    async def test_execute_success(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_execute_success(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test successful task execution."""
         node = TaskNode("test_task", async_success_func)
 
@@ -298,9 +287,7 @@ class TestTaskNodeExecution:
         assert node.end_time is not None
         assert node.end_time >= node.start_time
 
-    async def test_execute_failure(
-        self, async_failure_func: Callable[[], Coroutine[Any, Any, None]]
-    ) -> None:
+    async def test_execute_failure(self, async_failure_func: Callable[[], Coroutine[Any, Any, None]]) -> None:
         """Test failed task execution."""
         node = TaskNode("test_task", async_failure_func)
 
@@ -336,9 +323,7 @@ class TestTaskNodeExecution:
 
         assert result == "Hi, Alice!"
 
-    async def test_status_transitions(
-        self, async_slow_func: Callable[[float], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_status_transitions(self, async_slow_func: Callable[[float], Coroutine[Any, Any, str]]) -> None:
         """Test that status transitions correctly during execution."""
         node = TaskNode("slow_task", async_slow_func, 0.01)
 
@@ -396,9 +381,7 @@ class TestTaskGraphInitialization:
         assert graph.tasks == {}
         assert graph.results == {}
 
-    async def test_add_task(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_add_task(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test adding a task to the graph."""
         graph = TaskGraph("context_123")
         graph.add_task("task1", async_success_func)
@@ -418,9 +401,7 @@ class TestTaskGraphInitialization:
 
         assert graph.tasks["task1"].args == (42, "hello")
 
-    async def test_add_multiple_tasks(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_add_multiple_tasks(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test adding multiple tasks to the graph."""
         graph = TaskGraph("context_123")
         graph.add_task("task1", async_success_func)
@@ -436,9 +417,7 @@ class TestTaskGraphInitialization:
 class TestTaskGraphDependencies:
     """Tests for TaskGraph dependency management."""
 
-    async def test_add_dependency(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_add_dependency(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test adding a dependency between tasks."""
         graph = TaskGraph("context_123")
         graph.add_task("task1", async_success_func)
@@ -449,9 +428,7 @@ class TestTaskGraphDependencies:
         assert "task1" in graph.tasks["task2"].dependencies
         assert "task2" in graph.tasks["task1"].dependents
 
-    async def test_add_multiple_dependencies(
-        self, async_success_func: Callable[[], Coroutine[Any, Any, str]]
-    ) -> None:
+    async def test_add_multiple_dependencies(self, async_success_func: Callable[[], Coroutine[Any, Any, str]]) -> None:
         """Test adding multiple dependencies to a task."""
         graph = TaskGraph("context_123")
         graph.add_task("task1", async_success_func)
@@ -687,16 +664,12 @@ class TestTaskGraphExecution:
         await graph.execute(redis_client)
 
         # Check graph status
-        graph_status = await cast(
-            Awaitable[dict], redis_client.hgetall("task_graph:context_redis")
-        )
+        graph_status = await cast(Awaitable[dict], redis_client.hgetall("task_graph:context_redis"))
         assert graph_status is not None
         assert graph_status[b"status"] == b"completed"
 
         # Check task status
-        task_status = await cast(
-            Awaitable[dict], redis_client.hgetall("task:context_redis:task1")
-        )
+        task_status = await cast(Awaitable[dict], redis_client.hgetall("task:context_redis:task1"))
         assert task_status is not None
         assert task_status[b"status"] == b"completed"
 
@@ -717,9 +690,7 @@ class TestTaskGraphExecution:
         assert isinstance(results["failing_task"], ValueError)
 
         # Redis should show failed status
-        task_status = await cast(
-            Awaitable[dict], redis_client.hgetall("task:context_failure:failing_task")
-        )
+        task_status = await cast(Awaitable[dict], redis_client.hgetall("task:context_failure:failing_task"))
         assert task_status[b"status"] == b"failed"
 
 
@@ -733,9 +704,7 @@ class TestTaskGraphExecution:
 class TestBulkInsertWithConflictHandling:
     """Tests for bulk_insert_with_conflict_handling function."""
 
-    async def test_empty_values_returns_empty_list(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_empty_values_returns_empty_list(self, db_session: AsyncSession) -> None:
         """Test that empty values list returns empty list."""
         result = await bulk_insert_with_conflict_handling(
             db_session,
@@ -746,9 +715,7 @@ class TestBulkInsertWithConflictHandling:
 
         assert result == []
 
-    async def test_insert_single_record(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_insert_single_record(self, db_session: AsyncSession) -> None:
         """Test inserting a single record."""
         values = [
             {
@@ -768,9 +735,7 @@ class TestBulkInsertWithConflictHandling:
         await db_session.commit()
 
         # Verify the record was inserted
-        result = await db_session.execute(
-            select(Keyword).where(Keyword.keyword_text == "test_keyword_single")
-        )
+        result = await db_session.execute(select(Keyword).where(Keyword.keyword_text == "test_keyword_single"))
         keyword = result.scalar_one_or_none()
 
         assert keyword is not None
@@ -778,9 +743,7 @@ class TestBulkInsertWithConflictHandling:
         assert keyword.language == "de"
         assert keyword.volume == 1000
 
-    async def test_insert_multiple_records(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_insert_multiple_records(self, db_session: AsyncSession) -> None:
         """Test inserting multiple records."""
         values = [
             {"keyword_text": "bulk_test_1", "language": "de", "volume": 100},
@@ -797,16 +760,12 @@ class TestBulkInsertWithConflictHandling:
         await db_session.commit()
 
         # Verify all records were inserted
-        result = await db_session.execute(
-            select(Keyword).where(Keyword.keyword_text.like("bulk_test_%"))
-        )
+        result = await db_session.execute(select(Keyword).where(Keyword.keyword_text.like("bulk_test_%")))
         keywords = result.scalars().all()
 
         assert len(keywords) == 3
 
-    async def test_conflict_do_nothing(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_conflict_do_nothing(self, db_session: AsyncSession) -> None:
         """Test that conflicts are ignored when update_fields is None."""
         # First insert
         values1 = [{"keyword_text": "conflict_test", "language": "de", "volume": 100}]
@@ -829,16 +788,12 @@ class TestBulkInsertWithConflictHandling:
         await db_session.commit()
 
         # Verify original volume is preserved
-        result = await db_session.execute(
-            select(Keyword).where(Keyword.keyword_text == "conflict_test")
-        )
+        result = await db_session.execute(select(Keyword).where(Keyword.keyword_text == "conflict_test"))
         keyword = result.scalar_one()
 
         assert keyword.volume == 100  # Original value preserved
 
-    async def test_conflict_update_fields(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_conflict_update_fields(self, db_session: AsyncSession) -> None:
         """Test that specified fields are updated on conflict."""
         # First insert
         values1 = [{"keyword_text": "update_test", "language": "de", "volume": 100, "kd": 30}]
@@ -862,17 +817,13 @@ class TestBulkInsertWithConflictHandling:
         await db_session.commit()
 
         # Verify volume was updated but kd was not
-        result = await db_session.execute(
-            select(Keyword).where(Keyword.keyword_text == "update_test")
-        )
+        result = await db_session.execute(select(Keyword).where(Keyword.keyword_text == "update_test"))
         keyword = result.scalar_one()
 
         assert keyword.volume == 500  # Updated
         assert keyword.kd == 30  # Original value (not in update_fields)
 
-    async def test_return_ids(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_return_ids(self, db_session: AsyncSession) -> None:
         """Test that IDs are returned when return_ids=True."""
         values = [
             {"keyword_text": "return_id_1", "language": "de", "volume": 100},
@@ -891,9 +842,7 @@ class TestBulkInsertWithConflictHandling:
         assert len(ids) == 2
         assert all(isinstance(id_, int) for id_ in ids)
 
-    async def test_return_ids_false_returns_empty_list(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_return_ids_false_returns_empty_list(self, db_session: AsyncSession) -> None:
         """Test that empty list is returned when return_ids=False."""
         values = [{"keyword_text": "no_return_id", "language": "de", "volume": 100}]
 
@@ -925,13 +874,15 @@ class TestBulkInsertWithConflictHandling:
         base_text = f"update_combo_{'_'.join(update_fields)}"
 
         # First insert
-        values1 = [{
-            "keyword_text": base_text,
-            "language": "de",
-            "volume": 100,
-            "kd": 30,
-            "score": 50.0,
-        }]
+        values1 = [
+            {
+                "keyword_text": base_text,
+                "language": "de",
+                "volume": 100,
+                "kd": 30,
+                "score": 50.0,
+            }
+        ]
         await bulk_insert_with_conflict_handling(
             db_session,
             cast(Table, Keyword.__table__),
@@ -941,13 +892,15 @@ class TestBulkInsertWithConflictHandling:
         await db_session.commit()
 
         # Second insert with different values
-        values2 = [{
-            "keyword_text": base_text,
-            "language": "de",
-            "volume": 999,
-            "kd": 99,
-            "score": 99.9,
-        }]
+        values2 = [
+            {
+                "keyword_text": base_text,
+                "language": "de",
+                "volume": 999,
+                "kd": 99,
+                "score": 99.9,
+            }
+        ]
         await bulk_insert_with_conflict_handling(
             db_session,
             cast(Table, Keyword.__table__),
@@ -958,9 +911,7 @@ class TestBulkInsertWithConflictHandling:
         await db_session.commit()
 
         # Verify
-        result = await db_session.execute(
-            select(Keyword).where(Keyword.keyword_text == base_text)
-        )
+        result = await db_session.execute(select(Keyword).where(Keyword.keyword_text == base_text))
         keyword = result.scalar_one()
 
         for field in update_fields:
@@ -971,9 +922,7 @@ class TestBulkInsertWithConflictHandling:
             elif field == "score":
                 assert keyword.score == 99.9
 
-    async def test_mixed_insert_and_conflict(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_mixed_insert_and_conflict(self, db_session: AsyncSession) -> None:
         """Test batch with both new records and conflicts."""
         # Insert first record
         values1 = [{"keyword_text": "mixed_existing", "language": "de", "volume": 100}]
@@ -1009,9 +958,7 @@ class TestBulkInsertWithConflictHandling:
         assert keywords["mixed_existing"].volume == 500  # Updated
         assert keywords["mixed_new"].volume == 200  # New
 
-    async def test_different_language_same_keyword_no_conflict(
-        self, db_session: AsyncSession
-    ) -> None:
+    async def test_different_language_same_keyword_no_conflict(self, db_session: AsyncSession) -> None:
         """Test that same keyword with different language doesn't conflict."""
         values = [
             {"keyword_text": "multilang_keyword", "language": "de", "volume": 100},
@@ -1028,9 +975,7 @@ class TestBulkInsertWithConflictHandling:
         await db_session.commit()
 
         # Both should be inserted (different language = different unique key)
-        result = await db_session.execute(
-            select(Keyword).where(Keyword.keyword_text == "multilang_keyword")
-        )
+        result = await db_session.execute(select(Keyword).where(Keyword.keyword_text == "multilang_keyword"))
         keywords = result.scalars().all()
 
         assert len(keywords) == 2

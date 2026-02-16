@@ -131,7 +131,9 @@ def run_arq_task(worker_ctx: dict[str, Any]) -> Callable[..., Awaitable[Any]]:
 
 
 @pytest_asyncio.fixture
-async def worker_ctx_with_redis(worker_ctx: dict[str, Any], fake_redis_server: FakeServer) -> AsyncGenerator[dict[str, Any]]:
+async def worker_ctx_with_redis(
+    worker_ctx: dict[str, Any], fake_redis_server: FakeServer
+) -> AsyncGenerator[dict[str, Any]]:
     """Create ARQ worker context with Redis connection for testing.
 
     Extends worker_ctx with a fake Redis connection for tasks that need it.

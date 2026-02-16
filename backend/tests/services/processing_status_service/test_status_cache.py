@@ -25,9 +25,7 @@ class TestStatusCacheInit:
 
         assert cache._cache_key == "brief_status_cache:123"
 
-    def test_init_formats_rate_limit_cache_key_with_document_id(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    def test_init_formats_rate_limit_cache_key_with_document_id(self, arq_redis: ArqRedis) -> None:
         """Rate limit cache key is formatted as 'brief_status_rate_limit_cache:{document_id}'."""
         cache = StatusCache(arq_redis, document_id=456)
 
@@ -39,9 +37,7 @@ class TestStatusCacheGet:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_returns_cached_data_when_cache_exists_with_positive_ttl(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_returns_cached_data_when_cache_exists_with_positive_ttl(self, arq_redis: ArqRedis) -> None:
         """Returns cached dict when cache exists and TTL is positive."""
         cache = StatusCache(arq_redis, document_id=42)
         expected_data = {"brief_id": 42, "status": "processing", "progress": 50.0}
@@ -53,9 +49,7 @@ class TestStatusCacheGet:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_returns_none_when_cache_key_does_not_exist(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_returns_none_when_cache_key_does_not_exist(self, arq_redis: ArqRedis) -> None:
         """Returns None when cache key doesn't exist in Redis."""
         cache = StatusCache(arq_redis, document_id=999)
 
@@ -65,9 +59,7 @@ class TestStatusCacheGet:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_returns_none_when_ttl_is_expired(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_returns_none_when_ttl_is_expired(self, arq_redis: ArqRedis) -> None:
         """Returns None when cache TTL has expired (key deleted by Redis)."""
         cache = StatusCache(arq_redis, document_id=42)
         # Set with 0 TTL means key is not set or immediately expired
@@ -113,9 +105,7 @@ class TestStatusCacheGet:
                     "completed_at": None,
                 },
             },
-            "errors": [
-                {"task": "keyword_extraction", "error": "Rate limited", "timestamp": "2024-01-01T10:03:00"}
-            ],
+            "errors": [{"task": "keyword_extraction", "error": "Rate limited", "timestamp": "2024-01-01T10:03:00"}],
         }
         await arq_redis.setex(cache._cache_key, 10, json.dumps(complex_data))
 
@@ -138,9 +128,7 @@ class TestStatusCacheGet:
                     "completed_at": None,
                 },
             },
-            "errors": [
-                {"task": "keyword_extraction", "error": "Rate limited", "timestamp": "2024-01-01T10:03:00"}
-            ],
+            "errors": [{"task": "keyword_extraction", "error": "Rate limited", "timestamp": "2024-01-01T10:03:00"}],
         }
 
     @pytest.mark.asyncio
@@ -160,9 +148,7 @@ class TestStatusCacheGetRateLimited:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_rate_limited_returns_cached_data_when_exists(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_rate_limited_returns_cached_data_when_exists(self, arq_redis: ArqRedis) -> None:
         """Returns cached dict when rate limit cache exists."""
         cache = StatusCache(arq_redis, document_id=42)
         expected_data = {"brief_id": 42, "status": "processing", "progress": 25.0}
@@ -174,9 +160,7 @@ class TestStatusCacheGetRateLimited:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_rate_limited_returns_none_when_cache_empty(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_rate_limited_returns_none_when_cache_empty(self, arq_redis: ArqRedis) -> None:
         """Returns None when rate limit cache key doesn't exist."""
         cache = StatusCache(arq_redis, document_id=888)
 
@@ -186,9 +170,7 @@ class TestStatusCacheGetRateLimited:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_rate_limited_decodes_bytes_data_to_dict(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_rate_limited_decodes_bytes_data_to_dict(self, arq_redis: ArqRedis) -> None:
         """Correctly decodes bytes response from Redis to dict."""
         cache = StatusCache(arq_redis, document_id=42)
         data = {"brief_id": 42, "errors": [{"task": "ai_insights", "error": "Timeout"}]}
@@ -200,9 +182,7 @@ class TestStatusCacheGetRateLimited:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_get_rate_limited_returns_none_on_redis_error(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_get_rate_limited_returns_none_on_redis_error(self, arq_redis: ArqRedis) -> None:
         """Returns None when Redis operation raises an exception."""
         cache = StatusCache(arq_redis, document_id=42)
 
@@ -217,9 +197,7 @@ class TestStatusCacheSet:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_set_stores_in_normal_cache_with_correct_ttl(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_set_stores_in_normal_cache_with_correct_ttl(self, arq_redis: ArqRedis) -> None:
         """Stores data in normal cache with 2 second TTL."""
         cache = StatusCache(arq_redis, document_id=42)
         data = {"brief_id": 42, "status": "completed"}
@@ -233,9 +211,7 @@ class TestStatusCacheSet:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_set_stores_in_rate_limit_cache_with_correct_ttl(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_set_stores_in_rate_limit_cache_with_correct_ttl(self, arq_redis: ArqRedis) -> None:
         """Stores data in rate limit cache with 10 second TTL."""
         cache = StatusCache(arq_redis, document_id=42)
         data = {"brief_id": 42, "status": "processing"}
@@ -249,9 +225,7 @@ class TestStatusCacheSet:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_set_serializes_complex_data_as_json(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_set_serializes_complex_data_as_json(self, arq_redis: ArqRedis) -> None:
         """Complex nested data is properly JSON serialized."""
         cache = StatusCache(arq_redis, document_id=42)
         complex_data = {
@@ -287,9 +261,7 @@ class TestStatusCacheSet:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_set_handles_redis_error_gracefully(
-        self, arq_redis: ArqRedis
-    ) -> None:
+    async def test_set_handles_redis_error_gracefully(self, arq_redis: ArqRedis) -> None:
         """Does not raise exception when Redis operation fails."""
         cache = StatusCache(arq_redis, document_id=42)
         data = {"brief_id": 42, "status": "processing"}

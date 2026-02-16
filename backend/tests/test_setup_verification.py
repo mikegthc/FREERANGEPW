@@ -29,9 +29,7 @@ class TestSetupVerification:
     @pytest.mark.asyncio
     async def test_user_factory(self, db_session: AsyncSession):
         """Test that user factory works."""
-        user = UserFactory.build(
-            email="factory@test.com", username="factory_user", name="Factory User"
-        )
+        user = UserFactory.build(email="factory@test.com", username="factory_user", name="Factory User")
         db_session.add(user)
         await db_session.commit()
         await db_session.refresh(user)
@@ -75,9 +73,7 @@ class TestSetupVerification:
     async def test_transaction_rollback(self, db_session: AsyncSession):
         """Test that transaction rollback works between tests."""
         # Create a user in this test
-        user = UserFactory.build(
-            email="rollback@test.com", username="rollback_user", name="Rollback Test"
-        )
+        user = UserFactory.build(email="rollback@test.com", username="rollback_user", name="Rollback Test")
         db_session.add(user)
         await db_session.flush()
         await db_session.rollback()

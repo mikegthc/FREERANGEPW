@@ -15,9 +15,7 @@ class TestBuildAnalysisPromptBasicStructure:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        result = analyzer._build_analysis_prompt(
-            sample_keywords, sample_headings, only_missing=False, language="de"
-        )
+        result = analyzer._build_analysis_prompt(sample_keywords, sample_headings, only_missing=False, language="de")
         assert "de-language search" in result
 
     def test_build_analysis_prompt_contains_keywords(
@@ -26,9 +24,7 @@ class TestBuildAnalysisPromptBasicStructure:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        result = analyzer._build_analysis_prompt(
-            sample_keywords, sample_headings, only_missing=False
-        )
+        result = analyzer._build_analysis_prompt(sample_keywords, sample_headings, only_missing=False)
         assert "versicherung vergleich" in result
         assert "101" in result
 
@@ -38,9 +34,7 @@ class TestBuildAnalysisPromptBasicStructure:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        result = analyzer._build_analysis_prompt(
-            sample_keywords, sample_headings, only_missing=False
-        )
+        result = analyzer._build_analysis_prompt(sample_keywords, sample_headings, only_missing=False)
         assert "h1:Versicherungen im Vergleich" in result
         assert "201" in result
 
@@ -50,9 +44,7 @@ class TestBuildAnalysisPromptBasicStructure:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        result = analyzer._build_analysis_prompt(
-            sample_keywords, sample_headings, only_missing=False
-        )
+        result = analyzer._build_analysis_prompt(sample_keywords, sample_headings, only_missing=False)
         assert "PAGE CONTEXT:" not in result
 
 
@@ -137,9 +129,7 @@ class TestBuildAnalysisPromptOnlyMissingFlag:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        result = analyzer._build_analysis_prompt(
-            sample_keywords, sample_headings, only_missing=False
-        )
+        result = analyzer._build_analysis_prompt(sample_keywords, sample_headings, only_missing=False)
         assert "Re-using the same keywords" in result
         assert "Make sure every headline has at least 1 suggestion" in result
 
@@ -149,8 +139,6 @@ class TestBuildAnalysisPromptOnlyMissingFlag:
         sample_keywords: list[tuple[str, int]],
         sample_headings: list[tuple[str, int]],
     ) -> None:
-        result = analyzer._build_analysis_prompt(
-            sample_keywords, sample_headings, only_missing=True
-        )
+        result = analyzer._build_analysis_prompt(sample_keywords, sample_headings, only_missing=True)
         assert "Re-using the same keywords" not in result
         assert "Make sure every headline has at least 1 suggestion" not in result

@@ -84,9 +84,7 @@ class TestGetKeywordAnalysisBaseSectionText:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that existing keyword_analysis section content is returned."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_keyword_analysis_section, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_keyword_analysis_section, db_session)
 
         assert result.section_text == "Custom keyword analysis section text"
         assert result.display is True
@@ -100,9 +98,7 @@ class TestGetKeywordAnalysisBaseSectionText:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that missing section uses default text with focus_keyword."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_analysis_metadata, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_analysis_metadata, db_session)
 
         assert result.section_text == "Keyword analysis for 'test keyword'"
         assert result.display is True
@@ -116,9 +112,7 @@ class TestGetKeywordAnalysisBaseSectionText:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that section display=False is returned."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_section_display_false, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_section_display_false, db_session)
 
         assert result.section_text == "Hidden section content"
         assert result.display is False
@@ -136,13 +130,9 @@ class TestGetKeywordAnalysisBaseDomesticRanking:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that Brief (HasUrl) calls get_snapshot_analysis with correct args."""
-        await get_keyword_analysis_base(
-            test_brief_with_analysis_metadata, db_session
-        )
+        await get_keyword_analysis_base(test_brief_with_analysis_metadata, db_session)
 
-        mock_get_snapshot_analysis.assert_called_once_with(
-            test_brief_with_analysis_metadata.id, db_session
-        )
+        mock_get_snapshot_analysis.assert_called_once_with(test_brief_with_analysis_metadata.id, db_session)
 
     @pytest.mark.asyncio
     async def test_non_hasurl_does_not_call_get_snapshot_analysis(
@@ -156,9 +146,7 @@ class TestGetKeywordAnalysisBaseDomesticRanking:
             "src.app.services.keyword_analysis.get_snapshot_analysis",
             new_callable=AsyncMock,
         ) as mock:
-            await get_keyword_analysis_base(
-                test_keyword_analysis_with_metadata, db_session
-            )
+            await get_keyword_analysis_base(test_keyword_analysis_with_metadata, db_session)
 
             mock.assert_not_called()
 
@@ -175,9 +163,7 @@ class TestGetKeywordAnalysisBaseTrackedPages:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that no tracked pages returns has_tracked_pages=False."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_analysis_metadata, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_analysis_metadata, db_session)
 
         assert result.has_tracked_pages is False
         assert result.keyword_placement_suggestions == []
@@ -191,9 +177,7 @@ class TestGetKeywordAnalysisBaseTrackedPages:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that having tracked pages sets has_tracked_pages=True."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_tracked_page, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_tracked_page, db_session)
 
         assert result.has_tracked_pages is True
 
@@ -206,17 +190,13 @@ class TestGetKeywordAnalysisBaseTrackedPages:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that placements are grouped by heading with correct structure."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_tracked_page_and_snapshot, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_tracked_page_and_snapshot, db_session)
 
         assert result.has_tracked_pages is True
         assert len(result.keyword_placement_suggestions) == 2
 
         # Verify first suggestion structure (h1 heading)
-        h1_suggestion = next(
-            s for s in result.keyword_placement_suggestions if s["type"] == "h1"
-        )
+        h1_suggestion = next(s for s in result.keyword_placement_suggestions if s["type"] == "h1")
         assert h1_suggestion["text"] == "Main Heading"
         assert len(h1_suggestion["suggestions"]) == 1
         assert h1_suggestion["suggestions"][0]["suggestion"] == "primary keyword"
@@ -224,9 +204,7 @@ class TestGetKeywordAnalysisBaseTrackedPages:
         assert h1_suggestion["suggestions"][0]["manual"] is False
 
         # Verify second suggestion structure (h2 heading)
-        h2_suggestion = next(
-            s for s in result.keyword_placement_suggestions if s["type"] == "h2"
-        )
+        h2_suggestion = next(s for s in result.keyword_placement_suggestions if s["type"] == "h2")
         assert h2_suggestion["text"] == "Subheading"
         assert len(h2_suggestion["suggestions"]) == 1
         assert h2_suggestion["suggestions"][0]["suggestion"] == "secondary keyword"
@@ -246,9 +224,7 @@ class TestGetKeywordAnalysisBaseCompetitors:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that no competitors returns empty list."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_analysis_metadata, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_analysis_metadata, db_session)
 
         assert result.competitors == []
 
@@ -262,9 +238,7 @@ class TestGetKeywordAnalysisBaseCompetitors:
         """Test that competitor dict has correct keys and values."""
         mock_get_snapshot_analysis.return_value = {"number": 5}
 
-        result = await get_keyword_analysis_base(
-            test_brief_with_primary_competitors, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_primary_competitors, db_session)
 
         # With domestic_rank=5, max = min(5, max(1, 4)) = 4 competitors
         assert len(result.competitors) == 4
@@ -285,10 +259,10 @@ class TestGetKeywordAnalysisBaseCompetitorTruncation:
     @pytest.mark.parametrize(
         "domestic_rank,expected_count",
         [
-            (1, 1),   # min(5, max(1, 0)) = 1
-            (2, 1),   # min(5, max(1, 1)) = 1
-            (3, 2),   # min(5, max(1, 2)) = 2
-            (5, 4),   # min(5, max(1, 4)) = 4
+            (1, 1),  # min(5, max(1, 0)) = 1
+            (2, 1),  # min(5, max(1, 1)) = 1
+            (3, 2),  # min(5, max(1, 2)) = 2
+            (5, 4),  # min(5, max(1, 4)) = 4
             (10, 5),  # min(5, max(1, 9)) = 5
         ],
     )
@@ -306,9 +280,7 @@ class TestGetKeywordAnalysisBaseCompetitorTruncation:
         ) as mock:
             mock.return_value = {"number": domestic_rank}
 
-            result = await get_keyword_analysis_base(
-                test_brief_with_primary_competitors, db_session
-            )
+            result = await get_keyword_analysis_base(test_brief_with_primary_competitors, db_session)
 
             assert len(result.competitors) == expected_count
 
@@ -327,9 +299,7 @@ class TestGetKeywordAnalysisBaseCompetitorTruncation:
             # Keep non-empty metadata but without tracked_page_rank fallback
             test_brief_with_primary_competitors.analysis_metadata = {"some_key": "value"}
 
-            result = await get_keyword_analysis_base(
-                test_brief_with_primary_competitors, db_session
-            )
+            result = await get_keyword_analysis_base(test_brief_with_primary_competitors, db_session)
 
             assert len(result.competitors) == 1
 
@@ -355,9 +325,7 @@ class TestGetKeywordAnalysisBaseCompetitorTruncation:
         ) as mock:
             mock.return_value = mock_competitors
 
-            result = await get_keyword_analysis_base(
-                test_keyword_analysis_with_metadata, db_session
-            )
+            result = await get_keyword_analysis_base(test_keyword_analysis_with_metadata, db_session)
 
             assert len(result.competitors) == 10
 
@@ -387,9 +355,7 @@ class TestGetKeywordAnalysisBaseDomesticInsertion:
         ) as mock:
             mock.return_value = [mock_competitor]
 
-            result = await get_keyword_analysis_base(
-                test_brief_with_tracked_page, db_session
-            )
+            result = await get_keyword_analysis_base(test_brief_with_tracked_page, db_session)
 
             assert result.competitors == [
                 {
@@ -429,9 +395,7 @@ class TestGetKeywordAnalysisBaseDomesticInsertion:
         ) as mock:
             mock.return_value = mock_competitors
 
-            result = await get_keyword_analysis_base(
-                test_brief_with_tracked_page, db_session
-            )
+            result = await get_keyword_analysis_base(test_brief_with_tracked_page, db_session)
 
             assert len(result.competitors) == 3
             assert result.competitors[2]["domestic"] is True
@@ -459,9 +423,7 @@ class TestGetKeywordAnalysisBaseDomesticInsertion:
         ) as mock:
             mock.return_value = [mock_competitor]
 
-            result = await get_keyword_analysis_base(
-                test_brief_with_tracked_page, db_session
-            )
+            result = await get_keyword_analysis_base(test_brief_with_tracked_page, db_session)
 
             assert len(result.competitors) == 2
             assert result.competitors[0] == {
@@ -499,9 +461,7 @@ class TestGetKeywordAnalysisBaseDomesticInsertion:
         ) as mock:
             mock.return_value = [mock_competitor]
 
-            result = await get_keyword_analysis_base(
-                test_brief_with_analysis_metadata, db_session
-            )
+            result = await get_keyword_analysis_base(test_brief_with_analysis_metadata, db_session)
 
             assert result.competitors == [
                 {
@@ -525,9 +485,7 @@ class TestGetKeywordAnalysisBaseReturnValue:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that keyword_number_1 is always False."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_analysis_metadata, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_analysis_metadata, db_session)
 
         assert result.keyword_number_1 is False
 
@@ -540,9 +498,7 @@ class TestGetKeywordAnalysisBaseReturnValue:
         mock_get_primary_competitors: AsyncMock,
     ) -> None:
         """Test that response matches expected KeywordAnalysisBase structure."""
-        result = await get_keyword_analysis_base(
-            test_brief_with_analysis_metadata, db_session
-        )
+        result = await get_keyword_analysis_base(test_brief_with_analysis_metadata, db_session)
 
         assert result == KeywordAnalysisBase(
             section_text="Keyword analysis for 'test keyword'",

@@ -49,9 +49,7 @@ class TestAuthentication:
         assert_response_error(response, 403)
 
     @pytest.mark.asyncio
-    async def test_protected_endpoint_with_valid_token(
-        self, client: TestClient, db_session: AsyncSession
-    ):
+    async def test_protected_endpoint_with_valid_token(self, client: TestClient, db_session: AsyncSession):
         """Test accessing protected endpoint with valid token."""
         user = await create_test_user(db_session)
         token = create_access_token(user.id)
@@ -74,9 +72,7 @@ class TestAuthentication:
 
         user = await create_test_user(db_session)
         # Create expired token
-        expired_token = create_access_token(
-            user.id, expires_delta=timedelta(seconds=-1)
-        )
+        expired_token = create_access_token(user.id, expires_delta=timedelta(seconds=-1))
 
         client.headers.update({"Authorization": f"Bearer {expired_token}"})
         response = client.get("/api/v1/users/me")

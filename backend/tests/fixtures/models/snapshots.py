@@ -14,9 +14,7 @@ from tests.factories.seo import PageSnapshotFactory, SnapshotHeadingFactory
 
 
 @pytest_asyncio.fixture
-async def test_snapshot(
-    db_session: AsyncSession, test_tracked_page: TrackedPage
-) -> PageSnapshot:
+async def test_snapshot(db_session: AsyncSession, test_tracked_page: TrackedPage) -> PageSnapshot:
     """Create a test PageSnapshot linked to a tracked page.
 
     Returns a PageSnapshot instance with default page_metadata.
@@ -48,9 +46,7 @@ async def test_snapshot_standalone(db_session: AsyncSession) -> PageSnapshot:
 
 
 @pytest_asyncio.fixture
-async def test_snapshot_with_headings(
-    db_session: AsyncSession, test_tracked_page: TrackedPage
-) -> PageSnapshot:
+async def test_snapshot_with_headings(db_session: AsyncSession, test_tracked_page: TrackedPage) -> PageSnapshot:
     """Create a PageSnapshot with 5 SnapshotHeading items.
 
     Returns a PageSnapshot with headings at positions 0-4, various levels (h1-h3).
@@ -83,11 +79,7 @@ async def test_snapshot_with_headings(
     await db_session.commit()
 
     # Reload with headings
-    stmt = (
-        select(PageSnapshot)
-        .options(selectinload(PageSnapshot.headings))
-        .where(PageSnapshot.id == snapshot.id)
-    )
+    stmt = select(PageSnapshot).options(selectinload(PageSnapshot.headings)).where(PageSnapshot.id == snapshot.id)
     return (await db_session.execute(stmt)).scalar_one()
 
 
@@ -130,9 +122,7 @@ async def test_snapshot_pair(
 
 
 @pytest_asyncio.fixture
-async def test_heading(
-    db_session: AsyncSession, test_snapshot: PageSnapshot
-) -> SnapshotHeading:
+async def test_heading(db_session: AsyncSession, test_snapshot: PageSnapshot) -> SnapshotHeading:
     """Create a single test SnapshotHeading.
 
     Returns a SnapshotHeading linked to test_snapshot.

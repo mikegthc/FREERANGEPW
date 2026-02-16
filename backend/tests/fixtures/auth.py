@@ -131,6 +131,7 @@ def client(test_database: TestDatabase, arq_redis: FakeRedis, monkeypatch: pytes
 
     # Reload the database module to pick up new settings for engine creation
     import src.app.core.db.database as db_module
+
     importlib.reload(db_module)
 
     # Reload the app module so it picks up the overridden settings
@@ -172,7 +173,9 @@ def client(test_database: TestDatabase, arq_redis: FakeRedis, monkeypatch: pytes
 
 
 @pytest_asyncio.fixture
-async def authenticated_client(client: TestClient, test_tenant_user: TenantUser, db_session: AsyncSession) -> TestClient:
+async def authenticated_client(
+    client: TestClient, test_tenant_user: TenantUser, db_session: AsyncSession
+) -> TestClient:
     """Create authenticated test client.
 
     Returns a TestClient with a valid Bearer token in the Authorization header. Also creates a tenant-user relationship
@@ -189,7 +192,9 @@ async def authenticated_client(client: TestClient, test_tenant_user: TenantUser,
 
 
 @pytest_asyncio.fixture
-async def superuser_client(client: TestClient, test_tenant_superuser: TenantUser, db_session: AsyncSession) -> TestClient:
+async def superuser_client(
+    client: TestClient, test_tenant_superuser: TenantUser, db_session: AsyncSession
+) -> TestClient:
     """Create authenticated test client with superuser privileges.
 
     Returns a TestClient with a valid Bearer token for a superuser.

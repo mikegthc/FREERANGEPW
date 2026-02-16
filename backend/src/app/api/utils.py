@@ -27,7 +27,7 @@ async def ensure_tenant_has_credits(
     balance = await crud_tenant_balances.get_by_tenant(db, tenant_id=tenant_id)
     if balance is None:
         logger.warning(
-            "Tenant %s attempted operation with no balance configured", tenant_id
+            f"Tenant {tenant_id} attempted operation with no balance configured"
         )
         # No quota configured for this tenant.
         return False

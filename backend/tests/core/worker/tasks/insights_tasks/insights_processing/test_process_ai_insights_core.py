@@ -72,9 +72,7 @@ class TestProcessAiInsightsCoreTaskGraphSetup:
         mock_task_graph.tasks = {}
         mock_task_graph.execute = AsyncMock(return_value={})
 
-        with patch(
-            f"{MODULE_PATH}.TaskGraph", return_value=mock_task_graph
-        ) as mock_task_graph_class:
+        with patch(f"{MODULE_PATH}.TaskGraph", return_value=mock_task_graph) as mock_task_graph_class:
             await _process_ai_insights_core(redis_client, document_id=document_id)
 
             mock_task_graph_class.assert_called_once_with("ai_insights_555")

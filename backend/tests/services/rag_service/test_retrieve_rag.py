@@ -45,9 +45,7 @@ class TestRetrieveRagSuccess:
     ) -> None:
         """Test retrieve_rag with 10-char KB ID bypasses name resolution."""
         mock_bedrock_runtime_client.retrieve = AsyncMock(
-            return_value=make_retrieve_response(
-                [{"score": 0.92, "text": "Direct ID result"}]
-            )
+            return_value=make_retrieve_response([{"score": 0.92, "text": "Direct ID result"}])
         )
 
         results = await rag_service.retrieve_rag("test query", kb="0123456789")
@@ -63,9 +61,7 @@ class TestRetrieveRagSuccess:
         mock_bedrock_runtime_client: MagicMock,
     ) -> None:
         """Test retrieve_rag returns empty list when Bedrock returns no results."""
-        mock_bedrock_runtime_client.retrieve = AsyncMock(
-            return_value={"retrievalResults": []}
-        )
+        mock_bedrock_runtime_client.retrieve = AsyncMock(return_value={"retrievalResults": []})
         await rag_service._kb_registry.refresh()
 
         results = await rag_service.retrieve_rag("test query", kb="test-kb")
@@ -124,9 +120,7 @@ class TestRetrieveRagErrors:
     ) -> None:
         """Test retrieve_rag raises ValueError when KB not found."""
         paginator = MagicMock()
-        paginator.paginate = MagicMock(
-            return_value=MockPaginator([make_kb_list_response([])])
-        )
+        paginator.paginate = MagicMock(return_value=MockPaginator([make_kb_list_response([])]))
         mock_bedrock_agent_client.get_paginator = MagicMock(return_value=paginator)
 
         with (
@@ -157,9 +151,7 @@ class TestRetrieveRagErrors:
         mock_bedrock_runtime_client: MagicMock,
     ) -> None:
         """Test retrieve_rag returns empty list on Bedrock API error."""
-        mock_bedrock_runtime_client.retrieve = AsyncMock(
-            side_effect=Exception("Bedrock API error")
-        )
+        mock_bedrock_runtime_client.retrieve = AsyncMock(side_effect=Exception("Bedrock API error"))
         await rag_service._kb_registry.refresh()
 
         results = await rag_service.retrieve_rag("query", kb="test-kb")
@@ -192,7 +184,6 @@ class TestRetrieveRagCircuitBreaker:
             return await original_execute(func, *args, **kwargs)
 
         with patch.object(rag_service.circuit_breaker, "execute", track_execute):
-
             results = await rag_service.retrieve_rag("query", kb="test-kb")
 
             assert execute_called
@@ -223,9 +214,7 @@ class TestResolveKbId:
     ) -> None:
         """Test resolve_kb_id returns None for non-existent KB."""
         paginator = MagicMock()
-        paginator.paginate = MagicMock(
-            return_value=MockPaginator([make_kb_list_response([])])
-        )
+        paginator.paginate = MagicMock(return_value=MockPaginator([make_kb_list_response([])]))
         mock_bedrock_agent_client.get_paginator = MagicMock(return_value=paginator)
 
         with (
