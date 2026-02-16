@@ -28,7 +28,8 @@
             <button
               class="w-7 h-7 flex items-center justify-center rounded-md hover:bg-muted transition-colors text-muted-foreground cursor-pointer"
               @click="handleCancelEdit"
-              title="Cancel">
+              title="Cancel"
+              aria-label="Cancel">
               <LucideX
                 :size="16"
                 :stroke-width="2" />

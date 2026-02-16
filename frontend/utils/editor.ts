@@ -406,17 +406,9 @@ export function insertEditorContent(
           index: number,
           lastInsertedTempId?: string
         ) => {
-          console.log(
-            `[insertEditorContent] Inserting block ${index + 1}/${
-              blocksToCreate.length
-            }`
-          )
 
           if (index >= blocksToCreate.length) {
             // All blocks inserted, now call bulk create service
-            console.log(
-              '[insertEditorContent] All blocks inserted, calling bulk create'
-            )
             if (documentId && blocksToCreate.length > 0) {
               BlockSyncService.bulkCreateBlocks(
                 documentId,
@@ -452,10 +444,6 @@ export function insertEditorContent(
 
             if (blockPos !== -1 && blockNode) {
               insertAfterPos = blockPos + (blockNode as Node).nodeSize
-              console.log(
-                `[insertEditorContent] Found position after last block (${lastInsertedTempId}):`,
-                insertAfterPos
-              )
             }
           }
 
@@ -468,11 +456,6 @@ export function insertEditorContent(
             // This is the same approach used in CustomExtensions.ts paste handler
             try {
               insertAfterPos = $from.after(1)
-              console.log(
-                `[insertEditorContent] Using cursor position (root level):`,
-                insertAfterPos,
-                `doc size: ${state.doc.content.size}`
-              )
             } catch (error) {
               console.error(
                 '[insertEditorContent] Error getting root position:',
@@ -491,10 +474,6 @@ export function insertEditorContent(
 
               if (lastBlockPos !== -1 && lastBlockNode) {
                 insertAfterPos = lastBlockPos + (lastBlockNode as Node).nodeSize
-                console.log(
-                  `[insertEditorContent] Using last block position:`,
-                  insertAfterPos
-                )
               }
             }
           }
@@ -539,14 +518,6 @@ export function insertEditorContent(
 
           // Apply the transaction
           view.dispatch(tr.scrollIntoView())
-
-          console.log(
-            `[insertEditorContent] Block ${
-              index + 1
-            } inserted at position ${insertAfterPos}, tempId: ${
-              blockInfo.tempId
-            }`
-          )
 
           // Insert content into the new block, then insert next block
           requestAnimationFrame(() => {

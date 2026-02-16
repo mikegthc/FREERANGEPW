@@ -2,12 +2,12 @@
   <TooltipProvider v-if="kd !== null && kd !== undefined">
     <Tooltip>
       <TooltipTrigger as-child>
-        <button class="flex items-center justify-start gap-1 cursor-default">
+        <div class="flex items-center justify-start gap-1 cursor-default">
           <div
             class="w-2.5 h-2.5 rounded-full"
             :class="getColorClass(kd)"></div>
           <span>{{ kd }}%</span>
-        </button>
+        </div>
       </TooltipTrigger>
       <TooltipContent class="w-72 py-2 px-3">
         <p>
@@ -27,9 +27,9 @@
   <TooltipProvider v-else>
     <Tooltip>
       <TooltipTrigger as-child>
-        <button class="flex justify-center w-full text-base cursor-default">
+        <div class="flex justify-center w-full text-base cursor-default">
           <LucideMinus :strokeWidth="1" />
-        </button>
+        </div>
       </TooltipTrigger>
       <TooltipContent><p>This data is not available.</p></TooltipContent>
     </Tooltip>

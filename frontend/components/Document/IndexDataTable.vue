@@ -18,6 +18,7 @@
           <div class="relative w-40">
             <Select
               aria-description="Team of the brief"
+              aria-label="Team"
               :aria-describedby="undefined"
               @update:model-value="onTenantFilterChange"
               :modelValue="tenantID"
@@ -45,6 +46,7 @@
             <Select
               aria-description="Project of the document"
               :aria-describedby="undefined"
+              aria-label="Project"
               @update:model-value="onProjectFilterChange"
               v-model:model-value="filteredProject">
               <SelectTrigger class="bg-white">
@@ -69,6 +71,7 @@
             <Select
               aria-description="Language of the document"
               :aria-describedby="undefined"
+              aria-label="Language"
               @update:model-value="onFilterChange($event, 'language')"
               v-model:model-value="filteredLanguage">
               <SelectTrigger class="bg-white">
@@ -93,6 +96,7 @@
             <Select
               aria-description="Status of the document"
               :aria-describedby="undefined"
+              aria-label="Status"
               @update:model-value="onFilterChange($event, 'status')"
               v-model:model-value="filteredStatus">
               <SelectTrigger class="bg-white">
@@ -142,7 +146,9 @@
                 Status
               </TableHead>
               <TableHead
-                class="w-10 font-medium text-muted-foreground"></TableHead>
+                class="w-10 font-medium text-muted-foreground"
+                aria-label="Actions"
+                aria-hidden="true"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -306,7 +312,6 @@ import {
   LucideFocus,
   LucideLink,
   LucideCircleDotDashed,
-  LucideCopy,
   LucideChevronFirst,
   LucideChevronLast,
   LucideFileChartColumn,
@@ -510,8 +515,6 @@ watch(
   mode,
   async (newMode, oldMode) => {
     if (newMode !== oldMode) {
-      console.log(`[DEBUG] Mode changed from ${oldMode} to ${newMode}`)
-
       // Don't reset filters - keep them persistent across mode switches
       // filteredLanguage.value = ''
       // filteredStatus.value = ''
@@ -916,7 +919,6 @@ const documentCreated = async (payload: {
   tenant_id?: string
 }) => {
   const { document_id, tenant_id } = payload
-  console.log(`[DEBUG] Document created with ID: ${document_id}`)
 
   // Change tenant filter state
   if (tenant_id != undefined && tenant_id != tenantID.value) {
@@ -933,7 +935,6 @@ const contentDocumentCreated = async (payload: {
   with_brief?: boolean
 }) => {
   const { document_id, with_brief } = payload
-  console.log(`[DEBUG] Content document created with ID: ${document_id}`)
 
   // Use store method to handle content document creation and start fake processing
   await contentsStore.handleContentDocumentCreated(document_id, with_brief)
@@ -991,7 +992,6 @@ const handleRename = async (payload: any) => {
 
   if (mode.value === 'seo_brief') {
     await DocumentService.updateDocument(documentId.toString(), payload)
-    console.log(documentId.toString())
     documentStore.updateDocument(documentId.toString(), payload)
   } else {
     await DocumentService.updateContentDocument(documentId, payload)

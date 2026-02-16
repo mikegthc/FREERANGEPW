@@ -16,12 +16,12 @@
             status === 'initialized'
               ? 'bg-blue-500 animate-pulse'
               : status === 'completed'
-              ? 'bg-green-500'
-              : status === 'completed_with_warnings'
-              ? 'bg-yellow-500'
-              : status === 'failed'
-              ? 'bg-red-500'
-              : 'bg-gray-300'
+                ? 'bg-green-500'
+                : status === 'completed_with_warnings'
+                  ? 'bg-yellow-500'
+                  : status === 'failed'
+                    ? 'bg-red-500'
+                    : 'bg-gray-300'
           ]"></div>
         <span
           v-if="showLabel"
@@ -250,15 +250,6 @@ const props = defineProps({
     default: true
   }
 })
-
-// Debug props
-watch(
-  () => props.progress,
-  (newVal) => {
-    console.log('[ProcessingStatus] Progress updated:', newVal)
-  },
-  { immediate: true }
-)
 
 const emit = defineEmits(['retry', 'view-details'])
 

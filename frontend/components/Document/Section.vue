@@ -1,12 +1,18 @@
 <template>
-  <section class="scroll-mt-24 print:break-before-all">
+  <section
+    :id="id"
+    class="scroll-mt-24 print:break-before-all focus:outline-none"
+    :aria-label="`Section ${title}`"
+    tabindex="-1">
     <div class="flex justify-between">
-      <div class="flex items-center gap-2 text-lg mb-4">
+      <h2
+        :id="`${id}-heading`"
+        class="flex items-center gap-2 text-lg mb-4">
         <div class="p-3 color-bg rounded-lg border">
           <slot name="icon"></slot>
         </div>
         {{ title }}
-      </div>
+      </h2>
       <slot name="button"></slot>
     </div>
 
@@ -15,7 +21,7 @@
 </template>
 
 <script lang="ts" setup>
-const props = defineProps(['title'])
+const props = defineProps(['title', 'id'])
 </script>
 
 <style>

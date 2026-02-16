@@ -43,7 +43,6 @@ const { elements, type, projectId } = defineProps<{
 }>()
 
 const computedElementCount = computed(() => {
-  console.log(elements, type, projectId)
   if (!elements || elements.length === 0) return 0
   const element = elements.find(
     (element) => element.document_type.toLowerCase() === type.toLowerCase()

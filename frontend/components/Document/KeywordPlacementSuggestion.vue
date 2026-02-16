@@ -1,7 +1,7 @@
 <template>
   <div>
-    <Collapsible v-model:open="isAccordionOpen">
-      <CollapsibleTrigger class="flex gap-3 mb-1 text-sm items-center">
+    <Collapsible v-model:open="isAccordionOpen" >
+      <CollapsibleTrigger class="flex gap-3 mb-1 text-sm items-center" tabindex="-1">
         <LucideChevronDown
           v-if="isAccordionOpen"
           class="color-icon"

@@ -10,30 +10,47 @@
           {{ sectionTitle }}
         </div>
         <div class="flex gap-1">
-          <Button
-            :variant="'ghost'"
-            class="p-1 h-6"
-            aria-label="Toggle preview"
-            @click="togglePreview">
-            <LucideEye
-              v-if="previewState"
-              :stroke-width="1"
-              :size="16" />
-            <LucideEyeOff
-              v-else
-              :stroke-width="1"
-              :size="16" />
-          </Button>
-          <Button
-            v-if="previewState && !isEditing"
-            :variant="'ghost'"
-            class="p-1 h-6"
-            aria-label="Edit section">
-            <LucideSquarePen
-              :stroke-width="1"
-              :size="16"
-              @click="startEditing" />
-          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  :variant="'ghost'"
+                  class="p-1 h-6"
+                  aria-label="Toggle preview"
+                  @click="togglePreview">
+                  <LucideEye
+                    v-if="previewState"
+                    :stroke-width="1"
+                    :size="16" />
+                  <LucideEyeOff
+                    v-else
+                    :stroke-width="1"
+                    :size="16" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{{ previewState ? 'Hide preview' : 'Show preview' }}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <TooltipProvider v-if="previewState && !isEditing">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  :variant="'ghost'"
+                  class="p-1 h-6"
+                  aria-label="Edit section"
+                  @click="startEditing">
+                  <LucideSquarePen
+                    :stroke-width="1"
+                    :size="16" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Edit section</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       </div>
 
@@ -64,6 +81,31 @@
         <LibraryQuillEditor v-model="editContent" />
       </ClientOnly>
     </div>
+
+    <!-- Confirmation Dialog -->
+    <Dialog v-model:open="showCancelDialog">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Discard Changes?</DialogTitle>
+          <DialogDescription>
+            You have unsaved changes. If you cancel now, you will lose all your
+            changes. Are you sure you want to continue?
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            @click="cancelCancelDialog">
+            Keep Editing
+          </Button>
+          <Button
+            variant="destructive"
+            @click="confirmCancel">
+            Discard Changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -104,6 +146,7 @@ const { updateSectionText, updateSectionDisplay } = useDocumentStore()
 const isEditing = ref(false)
 const sectionText = ref(props.editText)
 const editContent = ref(props.editText)
+const showCancelDialog = ref(false)
 
 const previewState = ref(props.previewState)
 
@@ -116,8 +159,23 @@ const startEditing = () => {
 }
 
 const cancelEdit = () => {
+  // Check if there are unsaved changes
+  if (editContent.value !== props.editText) {
+    showCancelDialog.value = true
+  } else {
+    // No changes, cancel directly
+    confirmCancel()
+  }
+}
+
+const confirmCancel = () => {
   editContent.value = props.editText
   isEditing.value = false
+  showCancelDialog.value = false
+}
+
+const cancelCancelDialog = () => {
+  showCancelDialog.value = false
 }
 
 const saveChanges = async () => {

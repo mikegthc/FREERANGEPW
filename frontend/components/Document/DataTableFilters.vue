@@ -7,6 +7,7 @@
             <Input
               class="max-w-sm pl-10"
               placeholder="Search..."
+              aria-label="Search"
               :model-value="keywordFilterValue"
               @update:model-value="handleKeywordFilter($event as string)" />
             <span

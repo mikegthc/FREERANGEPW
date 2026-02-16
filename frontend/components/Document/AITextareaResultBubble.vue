@@ -81,20 +81,23 @@
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           @click="replaceText"
-          :disabled="!replaceInputEnabled">
+          :disabled="!replaceInputEnabled"
+          aria-label="Accept">
           <LucideCheck class="w-3.5 h-3.5 text-white" />
           {{ isFallback ? 'Accept Anyway' : 'Accept' }}
         </button>
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white disabled:opacity-50 disabled:cursor-not-allowed"
-          @click="discardText">
+          @click="discardText"
+          aria-label="Discard">
           <LucideX class="w-3.5 h-3.5 text-purple-600" />
           Discard
         </button>
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white disabled:opacity-50 disabled:cursor-not-allowed"
           @click="tryAgain"
-          :disabled="!replaceInputEnabled">
+          :disabled="!replaceInputEnabled"
+          aria-label="Try again">
           <LucideRotateCw class="w-3.5 h-3.5 text-purple-600" />
           Try again
         </button>
@@ -117,11 +120,13 @@
         placeholder="Tell AI what to do next..."
         class="text-sm h-7 p-0 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0"
         ref="inputRef"
-        v-model="promptInput" />
+        v-model="promptInput"
+        aria-label="Tell AI what to do next..." />
       <Button
         class="flex shrink-0 w-7 h-7 justify-center items-center p-0 rounded-full bg-violet-800"
         :variant="'default'"
-        :disabled="!promptInput || !replaceInputEnabled">
+        :disabled="!promptInput || !replaceInputEnabled"
+        aria-label="Submit">
         <LucideArrowUp
           :size="16"
           :stroke-width="2"

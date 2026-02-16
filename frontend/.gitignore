@@ -45,3 +45,5 @@ Thumbs.db
 *.mov
 *.wmv
 
+# Version file
+public/version.txt

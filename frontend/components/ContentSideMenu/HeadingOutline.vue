@@ -22,7 +22,8 @@
         <Popover>
           <PopoverTrigger as-child>
             <button
-              class="flex items-center cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
+              class="flex items-center cursor-pointer text-muted-foreground hover:text-foreground transition-colors"
+              aria-label="Keywords info">
               <LucideInfo class="w-3.5 h-3.5" />
             </button>
           </PopoverTrigger>
@@ -50,7 +51,8 @@
               <TooltipTrigger as-child>
                 <button
                   @click="copyToClipboard(suggestion.suggestion)"
-                  class="w-3 h-3 cursor-pointer text-gray-500">
+                  class="w-3 h-3 cursor-pointer text-gray-500"
+                  aria-label="Copy to clipboard">
                   <LucideCopy
                     :stroke-width="1"
                     class="w-3 h-3 cursor-pointer text-gray-500" />

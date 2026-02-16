@@ -86,9 +86,7 @@ export const useContentsStore = defineStore('contents', () => {
     document_id: string,
     with_brief: boolean = false
   ) => {
-    console.log(
-      `[DEBUG] Handling content document creation for ID: ${document_id}`
-    )
+
 
     // Update document status if it exists in the list
     const docIndex = contentDocuments.value.findIndex(
