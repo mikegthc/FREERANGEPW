@@ -319,6 +319,8 @@ pipelines:
           deployment: suite-stg
           steps:
             - step:
+                <<: *updateVersionWCommit
+            - step:
                 <<: *updateVersion
             - step:
                 <<: *deploy
