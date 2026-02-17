@@ -202,10 +202,13 @@ json
 {{{selection}}}
 
 # CONTEXT
-<page_markdown>{{{page_markdown}}}</page_markdown>
+{% if competitor_questions %}<competitor_questions>{{{competitor_questions}}}</competitor_questions>{% endif %}
+
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
 {% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
+
+<page_markdown>{{{page_markdown}}}</page_markdown>
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -273,6 +276,7 @@ Requirements (strict):
 - Language: write in the requested <language> if provided; otherwise mirror the predominant language of page_markdown. Do not translate brand names, URLs, or proper nouns.
 
 Guidance:
+- Higher ranking competitors have <competitor_questions> in their website, you may use the same questions if makes sense.
 - Be contextually relevant to provided content; do not invent policies, prices, legal claims, shipping partners, or guarantees not supported by the source.
 - Reflect user intent across informational, transactional, and (when relevant) local queries.
 - Optimize phrasing for featured snippets and voice search (“What/How/Where/Why/Can…”), while keeping language natural."""

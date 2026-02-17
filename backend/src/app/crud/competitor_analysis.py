@@ -1047,3 +1047,50 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
         "ai_insights": tracked_page.ai_insights,
     }
     return snapshot_dict
+
+
+async def get_competitor_questions(document_id: int, db: AsyncSession) -> list[str]:
+    """Get competitor questions for a document.
+
+    Args:
+        document_id: ID of the document/brief
+        db: Database session
+
+    Returns:
+        List of unique questions extracted from competitor analyses
+
+    Raises:
+        HTTPException: If document is not found or there's an error processing the request
+    """
+    # Ensure the document exists
+    document = await get_document_by_id(document_id, db)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    # Retrieve competitor data from the database
+    competitors = await get_competitors_by_document(document_id, db)
+
+    competitor_questions = [
+        [
+            heading.get("text", "")
+            for heading in comp.get("heading_structure", [])
+            if heading.get("text", "").endswith("?")
+        ]
+        for comp in competitors
+    ]
+
+    def normalize(s: str) -> str:
+        s = s.replace("\xa0", " ")  # NBSP -> space
+        s = re.sub(r"\s+", " ", s).strip()  # collapse whitespace
+        return s.casefold()
+
+    seen = set()
+    deduped_questions = []
+    for sublist in competitor_questions:
+        for q in sublist:
+            key = normalize(q)
+            if key not in seen:
+                seen.add(key)
+                deduped_questions.append(q)
+
+    return deduped_questions

@@ -55,6 +55,10 @@ from src.app.crud import (
     crud_tenant_spending_events,
     crud_tenants,
 )
+from src.app.crud.competitor_analysis import (
+    get_competitor_analysis,
+    get_competitor_questions,
+)
 from src.app.crud.keyword import numerical_intent_to_letters
 from src.app.models.enums import (
     DocumentType,
@@ -1769,32 +1773,52 @@ async def generate_page_content(
             "rag_context": rag_context,
             "focus_keyword": focus_keyword,
         }
-        if generate_request.operation in (
-            GenerateOperation.GENERATE_FAQ,
-            GenerateOperation.GENERATE_SUMMARY,
-        ):
-            all_db_contents = await crud_page_content.get_by_document(
-                db, document_id=content_optimization_id
-            )
-            full_page_content = "\n\n".join(
-                pc.content for pc in all_db_contents if pc.content is not None
-            )
-            ctx["page_markdown"] = full_page_content
-            rendered_user = render_prompt("generate/user-fullpage", ctx)
-        elif generate_request.operation == GenerateOperation.GENERATE_HEADING:
-            all_db_contents = await crud_page_content.get_by_document(
-                db, document_id=content_optimization_id
-            )
-            full_page_content = "\n\n".join(
-                pc.content
-                for pc in all_db_contents
-                if pc.content is not None and pc.type == "Heading"
-            )
-            ctx["page_markdown"] = full_page_content
-            rendered_user = render_prompt("generate/user", ctx)
 
-        else:
-            rendered_user = render_prompt("generate/user", ctx)
+        operation = generate_request.operation
+
+        FULLPAGE_OPERATIONS = frozenset(
+            {
+                GenerateOperation.GENERATE_FAQ,
+                GenerateOperation.GENERATE_SUMMARY,
+                GenerateOperation.GENERATE_HEADING,
+            }
+        )
+
+        if operation in FULLPAGE_OPERATIONS:
+            all_db_contents = await crud_page_content.get_by_document(
+                db, document_id=content_optimization_id
+            )
+            if operation == GenerateOperation.GENERATE_HEADING:
+                full_page_content = "\n\n".join(
+                    pc.content
+                    for pc in all_db_contents
+                    if pc.content is not None and pc.type == "Heading"
+                )
+            else:
+                full_page_content = "\n\n".join(
+                    pc.content for pc in all_db_contents if pc.content is not None
+                )
+            ctx["page_markdown"] = full_page_content
+
+            if operation == GenerateOperation.GENERATE_FAQ:
+                assert db_content_optimization.brief is not None
+                competitor_questions = await get_competitor_questions(
+                    document_id=db_content_optimization.brief.id, db=db
+                )
+                ctx["competitor_questions"] = "\n".join(competitor_questions)
+
+        FULLPAGE_TEMPLATE_OPERATIONS = frozenset(
+            {
+                GenerateOperation.GENERATE_FAQ,
+                GenerateOperation.GENERATE_SUMMARY,
+            }
+        )
+        template = (
+            "generate/user-fullpage"
+            if operation in FULLPAGE_TEMPLATE_OPERATIONS
+            else "generate/user"
+        )
+        rendered_user = render_prompt(template, ctx)
 
         return StreamingResponse(
             content_service.create_sse_stream(
