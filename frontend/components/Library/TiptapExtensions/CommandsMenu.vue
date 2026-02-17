@@ -903,6 +903,39 @@ const createNewBlockAfter = (
 const insertMulti = (replacementResult: ReplacementDetectionResult): void => {
   if (!editor) return
 
+  const removeTrailingEmptyParagraphAtDocEnd = () => {
+    if (!editor) return
+
+    const { state } = editor
+    const { doc } = state
+
+    // Don't risk leaving an empty doc
+    if (doc.childCount < 2) return
+
+    const last = doc.lastChild
+    if (!last) return
+    if (last.type.name !== 'paragraph') return
+    if (last.textContent.trim().length > 0) return
+
+    let lastPos = -1
+    doc.descendants((node: any, pos: number, parent: any) => {
+      if (parent === doc && node === last && lastPos === -1) {
+        lastPos = pos
+      }
+    })
+
+    if (lastPos === -1) return
+
+    try {
+      const tr = state.tr.delete(lastPos, lastPos + last.nodeSize)
+      if (tr.steps.length > 0) {
+        editor.view.dispatch(tr)
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
   const { groups } = replacementResult
 
   if (!groups.length) {
@@ -957,6 +990,10 @@ const insertMulti = (replacementResult: ReplacementDetectionResult): void => {
       htmlContent = extractInlineContent(rawHtml)
       editor.chain().focus().insertContent(htmlContent).run()
     }
+
+    requestAnimationFrame(() => {
+      removeTrailingEmptyParagraphAtDocEnd()
+    })
   } else {
     // Multiple blocks insertion
     // Process all blocks using the same logic - no special handling for first block
@@ -1253,6 +1290,30 @@ const processRemainingBlocks = async (
       if (tr.steps.length > 0) {
         editor.view.dispatch(tr)
       }
+    }
+
+    // Also remove a trailing top-level empty paragraph (seen after acceptText)
+    try {
+      const last = doc.lastChild
+      if (last && doc.childCount >= 2 && last.type.name === 'paragraph') {
+        const isEmpty = last.textContent.trim().length === 0
+        if (isEmpty) {
+          let lastPos = -1
+          doc.descendants((node: any, pos: number, parent: any) => {
+            if (parent === doc && node === last && lastPos === -1) {
+              lastPos = pos
+            }
+          })
+          if (lastPos !== -1) {
+            const tr2 = editor.state.tr.delete(lastPos, lastPos + last.nodeSize)
+            if (tr2.steps.length > 0) {
+              editor.view.dispatch(tr2)
+            }
+          }
+        }
+      }
+    } catch (e) {
+      // ignore
     }
   })
 
