@@ -153,11 +153,15 @@ export default function createSuggestion(callbacks = {}) {
 
             return {
                 onStart: props => {
+                    const forwardedProps = {
+                        editor: props.editor,
+                        items: props.items,
+                        query: props.query,
+                        command: props.command,
+                    }
+
                     component = new VueRenderer(CommandsMenu, {
-                        props: {
-                            ...props,
-                            editor: props.editor,
-                        },
+                        props: forwardedProps,
                         editor: props.editor,
                     })
 
@@ -191,7 +195,16 @@ export default function createSuggestion(callbacks = {}) {
                 },
 
                 onUpdate(props) {
-                    component.updateProps(props)
+                    if (!component) return
+
+                    const forwardedProps = {
+                        editor: props.editor,
+                        items: props.items,
+                        query: props.query,
+                        command: props.command,
+                    }
+
+                    component.updateProps(forwardedProps)
 
                     if (!props.clientRect) {
                         return
