@@ -49,34 +49,87 @@ export default function createSuggestion(callbacks = {}) {
 
     return {
         items: ({ query }) => {
-            return [
+            const q = (query || '').trim().toLowerCase()
+
+            const tableHtml = [
+                '<table><tbody>',
+                '<tr><td><p></p></td><td><p></p></td><td><p></p></td></tr>',
+                '<tr><td><p></p></td><td><p></p></td><td><p></p></td></tr>',
+                '<tr><td><p></p></td><td><p></p></td><td><p></p></td></tr>',
+                '</tbody></table>'
+            ].join('')
+
+            const allItems = [
+                // AI
                 {
+                    id: 'ask-ai',
+                    category: 'ai',
+                    title: 'Ask AI',
+                    // handled by CommandsMenu (does not close the menu)
+                    command: () => { },
+                },
+                {
+                    id: 'continue-writing',
+                    category: 'ai',
+                    title: 'Continue writing',
+                    // handled by CommandsMenu (does not close the menu)
+                    command: () => { },
+                },
+
+                // Basic blocks
+                {
+                    id: 'heading-1',
+                    category: 'block',
                     title: 'Heading 1',
                     command: ({ editor, range }) => {
-                        editor.chain().focus().deleteRange(range).setNode('heading', { level: 1 }).run()
+                        editor.chain().focus().deleteRange(range).toggleHeading({ level: 1 }).run()
                     },
                 },
                 {
+                    id: 'heading-2',
+                    category: 'block',
                     title: 'Heading 2',
                     command: ({ editor, range }) => {
-                        editor.chain().focus().deleteRange(range).setNode('heading', { level: 2 }).run()
+                        editor.chain().focus().deleteRange(range).toggleHeading({ level: 2 }).run()
                     },
                 },
                 {
-                    title: 'Bold',
+                    id: 'heading-3',
+                    category: 'block',
+                    title: 'Heading 3',
                     command: ({ editor, range }) => {
-                        editor.chain().focus().deleteRange(range).setMark('bold').run()
+                        editor.chain().focus().deleteRange(range).toggleHeading({ level: 3 }).run()
                     },
                 },
                 {
-                    title: 'Italic',
+                    id: 'bullet-list',
+                    category: 'block',
+                    title: 'Bullet List',
                     command: ({ editor, range }) => {
-                        editor.chain().focus().deleteRange(range).setMark('italic').run()
+                        editor.chain().focus().deleteRange(range).toggleBulletList().run()
+                    },
+                },
+                {
+                    id: 'ordered-list',
+                    category: 'block',
+                    title: 'Numbered List',
+                    command: ({ editor, range }) => {
+                        editor.chain().focus().deleteRange(range).toggleOrderedList().run()
+                    },
+                },
+                {
+                    id: 'table',
+                    category: 'block',
+                    title: 'Table',
+                    command: ({ editor, range }) => {
+                        editor.chain().focus().deleteRange(range).insertContent(tableHtml).run()
                     },
                 },
             ]
-                .filter(item => item.title.toLowerCase().startsWith(query.toLowerCase()))
-                .slice(0, 10)
+
+            return allItems
+                .filter(item => q === '' || item.title.toLowerCase().includes(q))
+                .slice(0, 15)
         },
 
         render: () => {
