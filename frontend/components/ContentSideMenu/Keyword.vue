@@ -155,90 +155,98 @@
 
       <!-- Loading state for keyword list -->
       <div
-        v-if="isRefreshing"
+        v-if="isLoading"
+        class="flex items-center gap-2 p-2 text-xs text-zinc-500">
+        <LucideLoader class="w-4 h-4 animate-spin" />
+        Loading keyword suggestions...
+      </div>
+
+      <div
+        v-else-if="isRefreshing"
         class="flex items-center gap-2 p-2 text-xs text-zinc-500">
         <LucideLoader class="w-4 h-4 animate-spin" />
         Refreshing keyword suggestions...
       </div>
 
-      <div
-        v-else
-        class="group relative shrink-0 w-full rounded-md"
-        v-for="suggestion in filteredKeywords"
-        :key="suggestion.id">
+      <template v-else>
         <div
-          class="flex items-center gap-2 p-2 w-full relative hover:bg-muted transition-colors border-b">
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <span
-                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-right cursor-default">
-                  {{ suggestion.keywords_in_editor }} /
-                  {{ suggestion.recomendedKeywordCount }}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent :side="'left'">
-                <p>
-                  Current usage: {{ suggestion.keywords_in_editor }}
-                  <br />
-                  Average usage: {{ suggestion.recomendedKeywordCount }}
-                </p>
-                <TooltipArrow
-                  class="fill-black"
-                  :width="8" />
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-
-          <div class="flex items-center gap-2">
-            <ContentSideMenuKeywordPopover
-              :suggestion="suggestion"
-              :scoring="scoringData" />
-          </div>
-          <div class="flex-1 min-w-0">
-            <p class="text-sm text-foreground">{{ suggestion.keyword }}</p>
-          </div>
+          v-for="suggestion in filteredKeywords"
+          :key="suggestion.id"
+          class="group relative shrink-0 w-full rounded-md">
           <div
-            class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            class="flex items-center gap-2 p-2 w-full relative hover:bg-muted transition-colors border-b">
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <button
-                    class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
-                    @click="removeFromSuggestions(suggestion)"
-                    aria-label="Remove from suggestions">
-                    <LucideListX class="w-4 h-4 text-muted-foreground" />
-                  </button>
+                  <span
+                    class="text-xs text-muted-foreground shrink-0 min-w-11 text-right cursor-default">
+                    {{ suggestion.keywords_in_editor }} /
+                    {{ suggestion.recomendedKeywordCount }}
+                  </span>
                 </TooltipTrigger>
-                <TooltipContent>
-                  Remove from suggestions
+                <TooltipContent :side="'left'">
+                  <p>
+                    Current usage: {{ suggestion.keywords_in_editor }}
+                    <br />
+                    Average usage: {{ suggestion.recomendedKeywordCount }}
+                  </p>
                   <TooltipArrow
                     class="fill-black"
                     :width="8" />
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <button
-                    class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
-                    @click="copyToClipboard(suggestion.keyword)"
-                    aria-label="Copy to clipboard">
-                    <LucideCopy class="w-4 h-4" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  Copy to clipboard
-                  <TooltipArrow
-                    class="fill-black"
-                    :width="8" />
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+
+            <div class="flex items-center gap-2">
+              <ContentSideMenuKeywordPopover
+                :suggestion="suggestion"
+                :scoring="scoringData" />
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm text-foreground">{{ suggestion.keyword }}</p>
+            </div>
+            <div
+              class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
+                      @click="removeFromSuggestions(suggestion)"
+                      aria-label="Remove from suggestions">
+                      <LucideListX class="w-4 h-4 text-muted-foreground" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Remove from suggestions
+                    <TooltipArrow
+                      class="fill-black"
+                      :width="8" />
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
+                      @click="copyToClipboard(suggestion.keyword)"
+                      aria-label="Copy to clipboard">
+                      <LucideCopy class="w-4 h-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Copy to clipboard
+                    <TooltipArrow
+                      class="fill-black"
+                      :width="8" />
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           </div>
         </div>
-      </div>
+      </template>
     </div>
   </div>
 </template>
@@ -284,20 +292,47 @@ const { densityCalculatedKeywords, wordCount } = storeToRefs(seoStructureStore)
 
 const { removeDensityCalculatedKeyword } = seoStructureStore
 
-const isRefreshing = computed(() => !densityCalculatedKeywords)
+// Loading = keyword suggestions not fetched yet for this doc.
+const isLoading = computed(() => {
+  return contentStore.keywordsAnalysis?.keyword_suggestions?.data == null
+})
+
+// Refreshing = this component is actively refetching/recalculating.
+const isRefreshing = ref(false)
+
+const refreshKeywordsAndRecalc = async () => {
+  if (isRefreshing.value) return
+  if (!contentStore.document?.brief_id) return
+
+  isRefreshing.value = true
+  try {
+    await contentStore.refreshKeywordData()
+    await seoStructureStore.calculateKeywordDensitiesAndCounts()
+  } finally {
+    isRefreshing.value = false
+  }
+}
+
+// If this panel mounts before keyword suggestions are loaded, the initial
+// `calculateKeywordDensitiesAndCounts()` can run with `[]` and never re-run.
+// Recalculate whenever the underlying data becomes available/changes.
+watch(
+  () => [
+    contentStore.keywordsAnalysis?.keyword_suggestions?.data?.length ?? 0,
+    contentStore.competitorAnalysis?.competitors?.length ?? 0,
+    wordCount.value
+  ],
+  () => {
+    seoStructureStore.calculateKeywordDensitiesAndCounts()
+  },
+  { immediate: true, flush: 'post' }
+)
 
 // Get suggested keywords with their ratios from the store
 const keywordsMapped = computed(() => {
-  return densityCalculatedKeywords.value
-    .filter((item) => {
-      return item.suggested === true
-    })
-    .map((item) => {
-      return {
-        ...item,
-        count: countKeywordsEditor(item.keyword)
-      }
-    })
+  // Keep original reactive items (avoid spreading into plain objects)
+  // so in-place updates to keyword fields reflect immediately in the UI.
+  return densityCalculatedKeywords.value.filter((item) => item.suggested === true)
 })
 
 const filteredKeywords = computed(() => {
@@ -372,9 +407,7 @@ const sheetOpen = async (openState: boolean) => {
   if (openState === false) {
     sheetOpenState.value = false
     if (tableDataChanged.value === true) {
-      if (!contentStore.document?.brief_id) return
-      await contentStore.refreshKeywordData()
-      await seoStructureStore.calculateKeywordDensitiesAndCounts()
+      await refreshKeywordsAndRecalc()
     }
   } else {
     sheetOpenState.value = true
@@ -438,8 +471,8 @@ const removeFromSuggestions = async (suggestion: KeywordData) => {
       headers: { 'Content-Type': 'application/json' },
       body: { suggested: !suggestion.suggested }
     })
-    await contentStore.refreshKeywordData()
     removeDensityCalculatedKeyword(suggestion.id)
+    await refreshKeywordsAndRecalc()
     toastMessage = 'Keyword removed from the brief'
     toast({
       variant: 'success',
@@ -516,8 +549,7 @@ const newKeywordsAdded = (taskResponse: TaskResponse) => {
         if (sheetOpenState.value === true) {
           refreshKeywordData()
         } else {
-          await contentStore.refreshKeywordData()
-          await seoStructureStore.calculateKeywordDensitiesAndCounts()
+          await refreshKeywordsAndRecalc()
         }
         refreshKeywordData()
       } catch (error) {
