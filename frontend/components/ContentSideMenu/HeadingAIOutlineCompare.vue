@@ -2,7 +2,23 @@
   <div class="flex-1 overflow-hidden flex px-[91px] pt-[18.5px] pb-0">
     <div
       class="flex-1 flex flex-col gap-[22.5px] w-full max-w-[1382px] mx-auto">
-      <div class="flex gap-[22.5px] flex-1 overflow-hidden">
+      <div
+        v-if="isLoading"
+        class="flex items-center gap-2 p-2 text-xs text-zinc-500">
+        <LucideLoader class="w-4 h-4 animate-spin" />
+        Loading AI outline...
+      </div>
+
+      <div
+        v-else-if="isRefreshing"
+        class="flex items-center gap-2 p-2 text-xs text-zinc-500">
+        <LucideLoader class="w-4 h-4 animate-spin" />
+        Refreshing AI outline...
+      </div>
+
+      <div
+        v-else
+        class="flex gap-[22.5px] flex-1 overflow-hidden">
         <!-- left side -->
         <div
           class="flex-1 flex flex-col overflow-hidden bg-white border border-[#ebecf1] rounded-[7.5px]">
@@ -50,7 +66,7 @@
 
           <div class="flex-1 overflow-y-auto">
             <div
-              v-for="heading in contentStore.aiOutline?.headings"
+              v-for="heading in aiOutline?.headings"
               class="bg-green-50 h-[34.75px] px-[13.25px] py-[7.5px] flex items-center gap-[7.5px]">
               <div class="flex items-center gap-[7.5px] flex-1 pl-0 min-w-0">
                 <div
@@ -130,9 +146,25 @@
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { LucideLoader } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
 
 const contentStore = useContentStore()
+const { aiOutline } = storeToRefs(contentStore)
+
+const hasLoadedOnce = ref(false)
+watch(
+  aiOutline,
+  (v) => {
+    if (v) hasLoadedOnce.value = true
+  },
+  { immediate: true }
+)
+
+const isLoading = computed(() => !hasLoadedOnce.value && !aiOutline.value)
+const isRefreshing = computed(() => hasLoadedOnce.value && !aiOutline.value)
 
 const currentHeadingStructure =
   inject<Ref<OutlineHeading[]>>('currentHeadingStructure') ?? ref([])

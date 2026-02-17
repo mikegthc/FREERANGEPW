@@ -31,14 +31,29 @@
         </div>
       </div>
     </div>
+    <div
+      v-if="isLoading"
+      class="flex items-center gap-2 p-2 text-xs text-zinc-500">
+      <LucideLoader class="w-4 h-4 animate-spin" />
+      Loading competitors...
+    </div>
+
+    <div
+      v-else-if="isRefreshing"
+      class="flex items-center gap-2 p-2 text-xs text-zinc-500">
+      <LucideLoader class="w-4 h-4 animate-spin" />
+      Refreshing competitors...
+    </div>
+
     <Accordion
+      v-else
       :type="'multiple'"
       collapsible
       class="w-full border-0">
       <AccordionItem
+        v-for="competitor in competitorAnalysis?.competitors"
         :value="`competitor-${competitor.id}`"
-        class="border-0 mb-2"
-        v-for="competitor in competitorAnalysis?.competitors">
+        class="border-0 mb-2">
         <AccordionTrigger
           class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180 text-sm hover:no-underline hover:bg-muted transition-colors">
           <div class="flex items-center gap-2 truncate">
@@ -71,7 +86,7 @@
           </div>
           <template v-slot:icon>
             <div
-              class="flex gap-1 border rounded-full py-1 px-2 flex-shrink-0 flex-grow-0">
+              class="flex gap-1 border rounded-full py-1 px-2 shrink-0 grow-0">
               <span class="text-xs text-zinc-500">
                 Headlines: {{ filteredHeadings(competitor).length }}
               </span>
@@ -83,8 +98,8 @@
         <AccordionContent class="border-0 p-0">
           <div class="flex flex-col">
             <div
-              class="flex items-start gap-2 flex-1 p-2 border-b border-dashed group"
-              v-for="heading in filteredHeadings(competitor)">
+              v-for="heading in filteredHeadings(competitor)"
+              class="flex items-start gap-2 flex-1 p-2 border-b border-dashed group">
               <div
                 class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs"
                 :class="getHeadingColorClasses(`h${heading.level}`)">
@@ -118,8 +133,14 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
-import { ChevronDownIcon, LucideCopy, LucideSearch } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import {
+  ChevronDownIcon,
+  LucideCopy,
+  LucideLoader,
+  LucideSearch
+} from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
 import {
   Select,
@@ -130,7 +151,24 @@ import {
   SelectValue
 } from '@/components/ui/select'
 
-const { competitorAnalysis } = useContentStore()
+const contentStore = useContentStore()
+const { competitorAnalysis } = storeToRefs(contentStore)
+
+const hasLoadedOnce = ref(false)
+watch(
+  competitorAnalysis,
+  (v) => {
+    if (v) hasLoadedOnce.value = true
+  },
+  { immediate: true }
+)
+
+const isLoading = computed(
+  () => !hasLoadedOnce.value && !competitorAnalysis.value
+)
+const isRefreshing = computed(
+  () => hasLoadedOnce.value && !competitorAnalysis.value
+)
 
 const searchQuery = ref('')
 const selectedHeadingLevel = ref('ALL')
