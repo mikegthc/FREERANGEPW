@@ -4,86 +4,42 @@
       <div
         class="relative rounded-sm border color-bg shadow-md max-h-[calc(100vh-16px)] overflow-y-auto">
         <div class="w-60 flex flex-col p-1 items-start">
-          <div class="text-zinc-500 text-xs p-2 hidden self-stretch">
-            Use AI to do more
-          </div>
           <nav class="flex flex-col text-sm self-stretch">
-            <div class="text-zinc-500 text-xs p-2">Use AI to do more</div>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="selectItem('ask-ai')">
-              <LucideSparkles
-                :size="16"
-                class="color-icon-magic" />
-              Ask AI
-            </button>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="generate({ operation: 'continue writing' })">
-              <LucidePlay
-                :size="16"
-                class="color-icon-interactive" />
-              Continue writing
-            </button>
-          </nav>
-          <div class="text-zinc-500 text-xs p-2">Basic blocks</div>
-          <nav class="flex flex-col text-sm self-stretch">
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="toggleBlock('heading', 1)">
-              <LucideHeading1
-                :size="16"
-                class="color-icon-muted" />
-              Heading 1
-            </button>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="toggleBlock('heading', 2)">
-              <LucideHeading2
-                :size="16"
-                class="color-icon-muted" />
-              Heading 2
-            </button>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="toggleBlock('heading', 3)">
-              <LucideHeading3
-                :size="16"
-                class="color-icon-muted" />
-              Heading 3
-            </button>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="toggleBlock('bullet-list')">
-              <LucideList
-                :size="16"
-                class="color-icon-muted" />
-              Bullet List
-            </button>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="toggleBlock('ordered-list')">
-              <LucideListOrdered
-                :size="16"
-                class="color-icon-muted" />
-              Numbered List
-            </button>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
-              type="button"
-              @click="toggleBlock('table')">
-              <LucideTable
-                :size="16"
-                class="color-icon-muted" />
-              Table
-            </button>
+            <div
+              v-if="menuItems.length === 0"
+              class="text-zinc-500 text-xs p-2">
+              No matches
+            </div>
+
+            <template v-else>
+              <template
+                v-for="(item, index) in menuItems"
+                :key="item.id ?? item.title">
+                <div
+                  v-if="shouldRenderHeader(index)"
+                  class="text-zinc-500 text-xs p-2">
+                  {{ headerLabelForCategory(item.category) }}
+                </div>
+
+                <button
+                  :ref="(el) => setItemEl(el, index)"
+                  :class="[
+                    'flex p-1.5 items-center gap-2 self-stretch cursor-pointer',
+                    index === selectedIndex
+                      ? 'color-bg-elevated bg-accent'
+                      : 'hover:color-bg-elevated hover:bg-accent'
+                  ]"
+                  type="button"
+                  @mouseenter="selectedIndex = index"
+                  @click="selectCommand(item)">
+                  <component
+                    :is="iconForItem(item)"
+                    :size="16"
+                    :class="iconClassForItem(item)" />
+                  {{ item.title }}
+                </button>
+              </template>
+            </template>
           </nav>
         </div>
       </div>
@@ -136,7 +92,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, nextTick } from 'vue'
+import { onMounted, nextTick, ref, computed, watch } from 'vue'
 import { marked } from 'marked'
 import {
   LucideHeading1,
@@ -165,12 +121,159 @@ const props = defineProps({
   editor: {
     type: Object,
     required: true
+  },
+  items: {
+    type: Array,
+    required: false,
+    default: () => []
+  },
+  command: {
+    type: Function,
+    required: false
+  },
+  query: {
+    type: String,
+    required: false
   }
 })
 
 const { editor } = props
 
 const step = ref('initial')
+
+type CommandsMenuItem = {
+  id?: string
+  title: string
+  category?: string
+  command?: (...args: any[]) => any
+}
+
+const menuItems = computed<CommandsMenuItem[]>(() => {
+  return Array.isArray(props.items) ? (props.items as CommandsMenuItem[]) : []
+})
+
+const selectedIndex = ref(0)
+const itemEls = ref<HTMLElement[]>([])
+
+function setItemEl(el: any, index: number) {
+  if (!el) return
+  itemEls.value[index] = el as HTMLElement
+}
+
+function headerLabelForCategory(category?: string) {
+  if (category === 'ai') return 'Use AI to do more'
+  if (category === 'block') return 'Basic blocks'
+  return ''
+}
+
+function shouldRenderHeader(index: number) {
+  if (index === 0) return true
+  const prev = menuItems.value[index - 1]
+  const curr = menuItems.value[index]
+  return prev?.category !== curr?.category
+}
+
+function iconForItem(item: CommandsMenuItem) {
+  switch (item.id) {
+    case 'ask-ai':
+      return LucideSparkles
+    case 'continue-writing':
+      return LucidePlay
+    case 'heading-1':
+      return LucideHeading1
+    case 'heading-2':
+      return LucideHeading2
+    case 'heading-3':
+      return LucideHeading3
+    case 'bullet-list':
+      return LucideList
+    case 'ordered-list':
+      return LucideListOrdered
+    case 'table':
+      return LucideTable
+    default:
+      return LucidePencil
+  }
+}
+
+function iconClassForItem(item: CommandsMenuItem) {
+  switch (item.id) {
+    case 'ask-ai':
+      return 'color-icon-magic'
+    case 'continue-writing':
+      return 'color-icon-interactive'
+    default:
+      return 'color-icon-muted'
+  }
+}
+
+function selectCommand(item: CommandsMenuItem) {
+  if (!item) return
+
+  if (item.id === 'ask-ai') {
+    step.value = 'ai-suggestions'
+    return
+  }
+
+  if (item.id === 'continue-writing') {
+    generate({ operation: 'continue writing' })
+    return
+  }
+
+  if (typeof props.command === 'function') {
+    props.command(item as any)
+  }
+}
+
+function onKeyDown({ event }: any) {
+  if (step.value !== 'initial') return false
+  if (!event) return false
+
+  const items = menuItems.value
+  if (items.length === 0) return false
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault?.()
+    selectedIndex.value = (selectedIndex.value + 1) % items.length
+    return true
+  }
+
+  if (event.key === 'ArrowUp') {
+    event.preventDefault?.()
+    selectedIndex.value =
+      (selectedIndex.value - 1 + items.length) % items.length
+    return true
+  }
+
+  if (event.key === 'Enter') {
+    event.preventDefault?.()
+    const item = items[selectedIndex.value]
+    if (!item) return true
+    selectCommand(item)
+    return true
+  }
+
+  return false
+}
+
+defineExpose({ onKeyDown })
+
+watch(
+  () => menuItems.value,
+  (items) => {
+    selectedIndex.value = 0
+    itemEls.value = new Array(items.length)
+  }
+)
+
+watch(
+  () => selectedIndex.value,
+  async (idx) => {
+    await nextTick()
+    const el = itemEls.value[idx]
+    el?.scrollIntoView?.({ block: 'nearest' })
+  }
+)
 
 // Function to scroll to cursor position when command menu opens
 function scrollToCursor() {
@@ -800,6 +903,39 @@ const createNewBlockAfter = (
 const insertMulti = (replacementResult: ReplacementDetectionResult): void => {
   if (!editor) return
 
+  const removeTrailingEmptyParagraphAtDocEnd = () => {
+    if (!editor) return
+
+    const { state } = editor
+    const { doc } = state
+
+    // Don't risk leaving an empty doc
+    if (doc.childCount < 2) return
+
+    const last = doc.lastChild
+    if (!last) return
+    if (last.type.name !== 'paragraph') return
+    if (last.textContent.trim().length > 0) return
+
+    let lastPos = -1
+    doc.descendants((node: any, pos: number, parent: any) => {
+      if (parent === doc && node === last && lastPos === -1) {
+        lastPos = pos
+      }
+    })
+
+    if (lastPos === -1) return
+
+    try {
+      const tr = state.tr.delete(lastPos, lastPos + last.nodeSize)
+      if (tr.steps.length > 0) {
+        editor.view.dispatch(tr)
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
   const { groups } = replacementResult
 
   if (!groups.length) {
@@ -854,6 +990,10 @@ const insertMulti = (replacementResult: ReplacementDetectionResult): void => {
       htmlContent = extractInlineContent(rawHtml)
       editor.chain().focus().insertContent(htmlContent).run()
     }
+
+    requestAnimationFrame(() => {
+      removeTrailingEmptyParagraphAtDocEnd()
+    })
   } else {
     // Multiple blocks insertion
     // Process all blocks using the same logic - no special handling for first block
@@ -1150,6 +1290,30 @@ const processRemainingBlocks = async (
       if (tr.steps.length > 0) {
         editor.view.dispatch(tr)
       }
+    }
+
+    // Also remove a trailing top-level empty paragraph (seen after acceptText)
+    try {
+      const last = doc.lastChild
+      if (last && doc.childCount >= 2 && last.type.name === 'paragraph') {
+        const isEmpty = last.textContent.trim().length === 0
+        if (isEmpty) {
+          let lastPos = -1
+          doc.descendants((node: any, pos: number, parent: any) => {
+            if (parent === doc && node === last && lastPos === -1) {
+              lastPos = pos
+            }
+          })
+          if (lastPos !== -1) {
+            const tr2 = editor.state.tr.delete(lastPos, lastPos + last.nodeSize)
+            if (tr2.steps.length > 0) {
+              editor.view.dispatch(tr2)
+            }
+          }
+        }
+      }
+    } catch (e) {
+      // ignore
     }
   })
 
