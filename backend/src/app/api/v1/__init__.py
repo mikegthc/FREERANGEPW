@@ -30,7 +30,7 @@ router.include_router(
     login_router,
     prefix="/login",
     tags=["auth"],
-    dependencies=[Depends(RateLimiter(times=15, minutes=1))],
+    dependencies=[Depends(RateLimiter(times=500, minutes=1))],
 )
 router.include_router(logout_router, prefix="/logout", tags=["auth"])
 router.include_router(users_router, prefix="/users", tags=["users"])

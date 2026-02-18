@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
+from fastapi_limiter.depends import RateLimiter
 from loguru import logger
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +25,11 @@ class LoginRequest(BaseModel):
 router = APIRouter()
 
 
-@router.post("", response_model=Token)
+@router.post(
+    "",
+    response_model=Token,
+    dependencies=[Depends(RateLimiter(times=15, seconds=60))],
+)
 async def login(
     response: Response,
     db: AsyncSession = Depends(get_db),
@@ -96,7 +101,11 @@ async def login(
         )
 
 
-@router.post("/access-token", response_model=Token)
+@router.post(
+    "/access-token",
+    response_model=Token,
+    dependencies=[Depends(RateLimiter(times=15, seconds=60))],
+)
 async def login_access_token(
     response: Response,
     db: AsyncSession = Depends(get_db),
