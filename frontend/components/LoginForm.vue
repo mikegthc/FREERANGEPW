@@ -97,8 +97,8 @@
       </TooltipProvider>
       <span
         v-else
-        :title="backendVersion.build">
-        Version {{ version.backendVersion }}
+        :title="version?.build || 'Unknown build'">
+        Version {{ version?.backendVersion || 'Unknown version' }}
       </span>
     </div>
   </Card>
