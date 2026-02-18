@@ -207,15 +207,46 @@ function iconClassForItem(item: CommandsMenuItem) {
   }
 }
 
+function clearQueryAfterSlash() {
+  if (!editor) return
+
+  // TipTap suggestion passes `query` as the text after "/".
+  // When the menu is open, the cursor is at the end of that query.
+  const q = props.query || ''
+  if (!q.length) return
+
+  const { state } = editor
+  const { from } = state.selection
+
+  // Document looks like: "/{query}", with cursor at the end.
+  // So: slashPos = from - query.length - 1
+  const slashPos = from - q.length - 1
+  const deleteFrom = slashPos + 1
+
+  // Guard against invalid positions
+  if (deleteFrom < 0 || deleteFrom >= from) return
+
+  editor
+    .chain()
+    .focus()
+    // Delete only the query text, keep the leading "/"
+    .deleteRange({ from: deleteFrom, to: from })
+    .run()
+}
+
 function selectCommand(item: CommandsMenuItem) {
   if (!item) return
 
   if (item.id === 'ask-ai') {
+    // Remove the letters typed after "/" but keep the trigger itself
+    clearQueryAfterSlash()
     step.value = 'ai-suggestions'
     return
   }
 
   if (item.id === 'continue-writing') {
+    // Remove the letters typed after "/" but keep the trigger itself
+    clearQueryAfterSlash()
     generate({ operation: 'continue writing' })
     return
   }
