@@ -22,6 +22,7 @@ export const toastVariants = cva(
         default: 'bg-primary text-primary-foreground border-0',
         destructive:
           'destructive group border-destructive bg-destructive text-destructive-foreground',
+        success: 'success group bg-green-600 text-primary-foreground border-0 '
       },
     },
     defaultVariants: {
