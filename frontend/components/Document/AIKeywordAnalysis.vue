@@ -367,7 +367,7 @@ const recalculate = async () => {
   const response = await DocumentService.recalculatePlacements(document_id)
   if (response.status === 'success') {
     toast({
-      title: 'Success',
+      title: 'Processing...',
       description: 'Keyword placement recalculation has been started',
       variant: 'default'
     })
