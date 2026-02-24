@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { Ref } from 'vue'
 import type { Editor } from '@tiptap/core'
+import { inject } from 'vue'
 import { LucideEllipsis } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -38,7 +40,9 @@ const triggerRef = ref<HTMLElement | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
 /** DOM we attached listeners to; used for cleanup without touching editor.view (which can throw) */
 const editorDomRef = ref<HTMLElement | null>(null)
-let scrollContainerEl: HTMLElement | null = null
+const injectedScrollContainer = inject<Ref<HTMLElement | null>>(
+  'tiptapScrollContainer'
+)
 
 const OFFSET = 11
 const TRIGGER_WIDTH = 24
@@ -429,21 +433,11 @@ function onScrollContainerScroll() {
 function attachListeners(dom: HTMLElement) {
   dom.addEventListener('mousemove', onMouseMove)
   dom.addEventListener('mouseleave', onEditorMouseLeave)
-  scrollContainerEl = dom.closest('.overflow-auto')
-  if (scrollContainerEl) {
-    scrollContainerEl.addEventListener('scroll', onScrollContainerScroll, {
-      passive: true
-    })
-  }
 }
 
 function detachListeners(dom: HTMLElement) {
   dom.removeEventListener('mousemove', onMouseMove)
   dom.removeEventListener('mouseleave', onEditorMouseLeave)
-  if (scrollContainerEl) {
-    scrollContainerEl.removeEventListener('scroll', onScrollContainerScroll)
-    scrollContainerEl = null
-  }
 }
 
 onMounted(() => {
@@ -474,13 +468,24 @@ watch(
   { immediate: true }
 )
 
+watch(
+  () => injectedScrollContainer?.value ?? null,
+  (el, prevEl) => {
+    if (prevEl) {
+      prevEl.removeEventListener('scroll', onScrollContainerScroll)
+    }
+    if (el) {
+      el.addEventListener('scroll', onScrollContainerScroll, { passive: true })
+    }
+  },
+  { immediate: true }
+)
+
 onBeforeUnmount(() => {
   const dom = editorDomRef.value
   if (dom) detachListeners(dom)
-  if (scrollContainerEl) {
-    scrollContainerEl.removeEventListener('scroll', onScrollContainerScroll)
-    scrollContainerEl = null
-  }
+  const sc = injectedScrollContainer?.value
+  if (sc) sc.removeEventListener('scroll', onScrollContainerScroll)
   document.removeEventListener('click', onDocumentClick, true)
   removeGlobalPointerListeners()
 })

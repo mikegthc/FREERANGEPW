@@ -56,6 +56,7 @@
 
 <script setup lang="ts">
 import { Editor, EditorContent } from '@tiptap/vue-3'
+import { provide } from 'vue'
 import StarterKit from '@tiptap/starter-kit'
 import { TableWithReorder } from './TiptapExtensions/TableWithReorder'
 import { TableRow } from '@tiptap/extension-table-row'
@@ -99,6 +100,7 @@ const props = defineProps<Props>()
 const editor = ref<Editor | null>(null)
 const editorContainer = ref<HTMLElement | null>(null)
 const scrollContainer = ref<HTMLElement | null>(null)
+provide('tiptapScrollContainer', scrollContainer)
 const tags = reactive<TagItem[]>([])
 const blockMapper = useBlockMapperStore()
 const contentStore = useContentStore()
