@@ -26,14 +26,15 @@
         <SheetContent
           class="h-screen p-0"
           side="bottom">
-          <SheetHeader class="px-3 py-2 shadow-sm border-b">
-            <SheetTitle class="text-sm flex gap-2 items-center">
+          <SheetHeader class="px-3 py-2 border-b">
+            <SheetTitle class="text-sm flex gap-3 items-center">
               <div
                 variant="outline"
-                class="py-1 px-3">
+                class="w-9 h-9 rounded-lg border bg-background flex items-center justify-center shrink-0">
                 <LucideTextSelect
-                  :size="16"
-                  :stroke-width="1" />
+                  :size="20"
+                  :stroke-width="1.5"
+                  class="w-5 h-5" />
               </div>
               Keyword Analysis
             </SheetTitle>
@@ -367,7 +368,7 @@ const recalculate = async () => {
   const response = await DocumentService.recalculatePlacements(document_id)
   if (response.status === 'success') {
     toast({
-      title: 'Success',
+      title: 'Processing...',
       description: 'Keyword placement recalculation has been started',
       variant: 'default'
     })

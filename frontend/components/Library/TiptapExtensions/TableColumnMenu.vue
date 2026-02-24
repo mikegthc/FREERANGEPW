@@ -6,7 +6,9 @@
       @click="
         runAtCell(
           () =>
-            (editor.chain().focus() as any).moveColumnRelative('left').run(),
+            (editor.chain().focus(undefined, { scrollIntoView: false }) as any)
+              .moveColumnRelative('left')
+              .run(),
           true
         )
       "
@@ -18,7 +20,9 @@
       @click="
         runAtCell(
           () =>
-            (editor.chain().focus() as any).moveColumnRelative('right').run(),
+            (editor.chain().focus(undefined, { scrollIntoView: false }) as any)
+              .moveColumnRelative('right')
+              .run(),
           true
         )
       "
@@ -28,7 +32,15 @@
     </button>
     <button
       @click="
-        runAtCell(() => editor.chain().focus().addColumnBefore().run(), true)
+        runAtCell(
+          () =>
+            editor
+              .chain()
+              .focus(undefined, { scrollIntoView: false })
+              .addColumnBefore()
+              .run(),
+          true
+        )
       "
       class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideArrowLeft class="w-4 h-4" />
@@ -36,20 +48,44 @@
     </button>
     <button
       @click="
-        runAtCell(() => editor.chain().focus().addColumnAfter().run(), true)
+        runAtCell(
+          () =>
+            editor
+              .chain()
+              .focus(undefined, { scrollIntoView: false })
+              .addColumnAfter()
+              .run(),
+          true
+        )
       "
       class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideArrowRight class="w-4 h-4" />
       Insert column right
     </button>
     <button
-      @click="runAtCell(() => editor.chain().focus().deleteColumn().run())"
+      @click="
+        runAtCell(() =>
+          editor
+            .chain()
+            .focus(undefined, { scrollIntoView: false })
+            .deleteColumn()
+            .run()
+        )
+      "
       class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideTrash class="w-4 h-4" />
       Delete column
     </button>
     <button
-      @click="runAtCell(() => editor.chain().focus().deleteTable().run())"
+      @click="
+        runAtCell(() =>
+          editor
+            .chain()
+            .focus(undefined, { scrollIntoView: false })
+            .deleteTable()
+            .run()
+        )
+      "
       class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideTrash2 class="w-4 h-4" />
       Delete table
@@ -144,8 +180,8 @@ function runAtCell(fn: () => void, fillEmptyCells = false) {
   nextTick(() => {
     props.editor
       .chain()
-      .focus()
       .setTextSelection({ from: props.cellPos, to: props.cellPos })
+      .focus(undefined, { scrollIntoView: false })
       .run()
     fn()
     if (fillEmptyCells) fillEmptyTableCells(props.editor)
