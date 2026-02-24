@@ -23,13 +23,12 @@
           side="bottom">
           <SheetHeader class="px-3 py-2 shadow-sm border-b">
             <SheetTitle class="text-sm flex gap-2 items-center">
-              <Button
-                variant="outline"
-                class="py-1 px-3">
+              <div
+                class="w-9 h-9 rounded-lg border bg-background flex items-center justify-center shrink-0">
                 <LucideTextSelect
                   :size="16"
                   :stroke-width="1" />
-              </Button>
+              </div>
               Keyword Analysis
             </SheetTitle>
           </SheetHeader>
@@ -332,7 +331,9 @@ watch(
 const keywordsMapped = computed(() => {
   // Keep original reactive items (avoid spreading into plain objects)
   // so in-place updates to keyword fields reflect immediately in the UI.
-  return densityCalculatedKeywords.value.filter((item) => item.suggested === true)
+  return densityCalculatedKeywords.value.filter(
+    (item) => item.suggested === true
+  )
 })
 
 const filteredKeywords = computed(() => {
