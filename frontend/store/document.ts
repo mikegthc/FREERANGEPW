@@ -164,6 +164,18 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  const resetDocuments = () => {
+    documents.value = []
+    documentFilterParameters.value = { skip: 0, limit: 15, filters: {} }
+    paginationStatus.value.total = 15
+    documentsFetched.value = false
+    isLoading.value = false
+    isCreatingDocument.value = false
+    documentProgress.value = {}
+    documentTasks.value = {}
+    highestCompletedTasksCount.value = {}
+  }
+
   const getDocument = async (document_id: string) => {
     try {
       const data: any = await DocumentService.fetchDocument(document_id)
@@ -578,6 +590,7 @@ export const useDocumentStore = defineStore('documents', () => {
     documentsFetched,
     isCreatingDocument,
     fetchDocuments,
+    resetDocuments,
     getDocument,
     createDocument,
     deleteDocument,

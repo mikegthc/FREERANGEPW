@@ -507,6 +507,8 @@ const getCurrentFilters = () => {
     }
   }
 
+  console.log('getCurrentFilters', filters)
+
   return filters
 }
 
@@ -519,7 +521,7 @@ watch(
       // filteredLanguage.value = ''
       // filteredStatus.value = ''
       // tenantID.value = ''
-
+      console.log('mode changed', newMode, oldMode)
       // Reset pagination
       pagination.value.pageIndex = 0
 
@@ -599,6 +601,7 @@ watch(
 
 // Clean up on component unmount
 onUnmounted(() => {
+  documentStore.resetDocuments()
   if (mode.value === 'seo_brief') {
     eventbus.off('documentCreated', documentCreated as any)
   } else {
@@ -633,6 +636,7 @@ onMounted(async () => {
       defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
     }
 
+    console.log('defaultTenantId', defaultTenantId)
     tenantID.value = defaultTenantId ? defaultTenantId.toString() : '0'
 
     // Initialize search query from store state
