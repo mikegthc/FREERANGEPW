@@ -62,9 +62,9 @@ const getDefaultTenantId = () => {
 
 const formSchema = toTypedSchema(
   z.object({
-    url: z.string().min(2).url('This is not a valid url.'),
-    focus_keyword: z.string().min(2),
-    title: z.string().optional(),
+    url: z.string().min(2).url('This is not a valid url.').max(255),
+    focus_keyword: z.string().min(2).max(100),
+    title: z.string().max(255).optional(),
     page_type: z.enum([...Object.keys(pageTypes)] as [string, ...string[]]),
     country: z.enum([
       ...Object.keys(countries).map((key) => key.toUpperCase())

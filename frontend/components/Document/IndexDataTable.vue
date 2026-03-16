@@ -52,7 +52,7 @@
               <SelectTrigger class="bg-white">
                 <SelectValue placeholder="Project" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent class="max-w-lg">
                 <SelectGroup>
                   <SelectItem value="0">Any project</SelectItem>
                   <SelectItem
@@ -126,7 +126,7 @@
                 Document
               </TableHead>
               <TableHead
-                class="text-center w-36 font-medium text-muted-foreground">
+                class="text-start w-36 px-4 font-medium text-muted-foreground">
                 Project
               </TableHead>
               <TableHead
