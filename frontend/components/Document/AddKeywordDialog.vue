@@ -46,6 +46,9 @@
 
 <script setup lang="ts">
 import { LucidePlus } from 'lucide-vue-next'
+import { useToast } from '../ui/toast'
+
+const { toast } = useToast()
 
 const emit = defineEmits(['keywordsToAdd'])
 
@@ -64,6 +67,16 @@ const keywordSubmit = () => {
     .split('\n')
     .map((k) => k.trim())
     .filter((k) => k !== '')
+
+  // validate each keyword to have no longer than 100 characters
+  const invalidKeywords = keywordsBody.filter((k) => k.length > 255)
+  if (invalidKeywords.length > 0) {
+    toast({
+      variant: 'destructive',
+      title: `Keywords must be no longer than 255 characters: ${invalidKeywords.join(', ')}`
+    })
+    return
+  }
 
   if (keywordsBody.length > 0) {
     emit('keywordsToAdd', keywordsBody)
