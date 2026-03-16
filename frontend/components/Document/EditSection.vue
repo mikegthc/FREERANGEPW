@@ -115,6 +115,7 @@ import { useToast } from '../ui/toast'
 import { useDocumentStore } from '~/store/document'
 import MarkdownViewer from '../MarkdownViewer.vue'
 import DOMPurify from 'dompurify'
+import { eventbus } from '~/utils/eventbus'
 
 const props = defineProps({
   editText: {
@@ -153,9 +154,19 @@ const previewState = ref(props.previewState)
 const route = useRoute()
 const documentID = <string>route.params.id
 
+const emitEditState = () => {
+  eventbus.emit('document:section-edit-state', {
+    documentId: documentID,
+    section: props.section,
+    isEditing: isEditing.value,
+    dirty: editContent.value !== props.editText
+  })
+}
+
 const startEditing = () => {
   editContent.value = sectionText.value
   isEditing.value = true
+  emitEditState()
 }
 
 const cancelEdit = () => {
@@ -172,16 +183,29 @@ const confirmCancel = () => {
   editContent.value = props.editText
   isEditing.value = false
   showCancelDialog.value = false
+  emitEditState()
+
+  eventbus.emit('document:discard-section-edits-confirmed', {
+    documentId: documentID,
+    section: props.section,
+    reason: 'preview'
+  })
 }
 
 const cancelCancelDialog = () => {
   showCancelDialog.value = false
+  eventbus.emit('document:discard-section-edits-cancelled', {
+    documentId: documentID,
+    section: props.section,
+    reason: 'preview'
+  })
 }
 
 const saveChanges = async () => {
   // First, update the local state and exit editing mode
   sectionText.value = DOMPurify.sanitize(editContent.value)
   isEditing.value = false
+  emitEditState()
 
   try {
     // Then try to save to the backend
@@ -251,6 +275,14 @@ const togglePreview = async () => {
   }
 }
 
+watch(
+  () => editContent.value,
+  () => {
+    if (!isEditing.value) return
+    emitEditState()
+  }
+)
+
 // Watch for changes to the editText prop
 watch(
   () => props.editText,
@@ -260,4 +292,39 @@ watch(
     }
   }
 )
+
+const discardEditsHandler = (payload: any) => {
+  if (payload?.documentId && payload.documentId !== documentID) return
+  if (!isEditing.value) return
+  confirmCancel()
+}
+
+const requestDiscardEditsHandler = (payload: any) => {
+  if (!payload?.documentId || payload.documentId !== documentID) return
+  if (payload?.reason !== 'preview') return
+  if (!isEditing.value) return
+
+  // If there are no changes, discard immediately without prompting.
+  if (editContent.value === props.editText) {
+    confirmCancel()
+    eventbus.emit('document:discard-section-edits-confirmed', {
+      documentId: documentID,
+      section: props.section,
+      reason: 'preview'
+    })
+    return
+  }
+
+  showCancelDialog.value = true
+}
+
+onMounted(() => {
+  eventbus.on('document:discard-section-edits', discardEditsHandler)
+  eventbus.on('document:request-discard-section-edits', requestDiscardEditsHandler)
+})
+
+onUnmounted(() => {
+  eventbus.off('document:discard-section-edits', discardEditsHandler)
+  eventbus.off('document:request-discard-section-edits', requestDiscardEditsHandler)
+})
 </script>

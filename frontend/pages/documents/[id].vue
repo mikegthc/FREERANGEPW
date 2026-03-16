@@ -246,6 +246,7 @@ import { useSingleDocumentStore } from '~/store/singleDocument'
 import { removeHttpsFromUrl } from '~/utils'
 import type { DocumentListingItem } from '~/types/document'
 import { countries, languages } from '~/constants/general'
+import { eventbus } from '~/utils/eventbus'
 
 const mode = defineModel({ default: 'edit' })
 const isMobileSidebarOpen = ref(false)
@@ -304,8 +305,53 @@ const keywordNumber1 = ref(false)
 let lastScrollTop = 0
 let scrollCancel = ref(false)
 
+const sectionEditState = reactive<
+  Record<string, { isEditing: boolean; dirty: boolean }>
+>({})
+
+const isEditingAnySection = computed(() =>
+  Object.values(sectionEditState).some((s) => s.isEditing)
+)
+
+const pendingPrint = ref(false)
+const pendingMode = ref<'edit' | 'preview' | null>(null)
+const suppressModeGuard = ref(false)
+
+watch(
+  () => mode.value,
+  (next, prev) => {
+    if (suppressModeGuard.value) return
+    if (prev === undefined) return
+
+    // Guard switching to preview while any section editor is active.
+    if (prev === 'edit' && next === 'preview' && isEditingAnySection.value) {
+      pendingMode.value = 'preview'
+
+      suppressModeGuard.value = true
+      mode.value = 'edit'
+      nextTick(() => {
+        suppressModeGuard.value = false
+      })
+
+      eventbus.emit('document:request-discard-section-edits', {
+        documentId: documentID,
+        reason: 'preview'
+      })
+    }
+  }
+)
+
 onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
+
+  eventbus.on('document:section-edit-state', (payload: any) => {
+    if (!payload?.documentId || payload.documentId !== documentID) return
+    if (!payload?.section) return
+    sectionEditState[payload.section] = {
+      isEditing: !!payload.isEditing,
+      dirty: !!payload.dirty
+    }
+  })
 
   try {
     documentData.value = await getDocument(documentID)
@@ -314,7 +360,15 @@ onMounted(async () => {
       return
     }
 
-    setDocument(documentData.value)
+    setDocument({
+      id: documentData.value.id,
+      url: documentData.value.url ?? '',
+      focus_keyword: documentData.value.focus_keyword,
+      page_type: documentData.value.page_type,
+      country: documentData.value.country,
+      language: documentData.value.language,
+      tenant_id: documentData.value.tenant_id
+    })
 
     const documentMetadataResponse = await getDocumentMetadata(documentID)
     documentMetadata = documentMetadataResponse.data
@@ -395,32 +449,57 @@ const sectionContentLoaded = () => {
 }
 
 const exportToPDF = () => {
+  if (mode.value === 'edit' && isEditingAnySection.value) {
+    pendingPrint.value = true
+    eventbus.emit('document:request-discard-section-edits', {
+      documentId: documentID,
+      reason: 'preview'
+    })
+    return
+  }
+
   mode.value = 'preview'
   setTimeout(() => {
     window.print()
   }, 1000)
 }
 
-const reprocessDocument = async () => {
-  try {
-    const success = await storeReprocessDocument(documentID)
-    if (success) {
-      toast({
-        title: 'Processing Started',
-        description: 'Document reprocessing has been initiated'
+onMounted(() => {
+  eventbus.on('document:discard-section-edits-confirmed', (payload: any) => {
+    if (!payload?.documentId || payload.documentId !== documentID) return
+    if (payload?.reason !== 'preview') return
+    if (pendingMode.value === 'preview') {
+      pendingMode.value = null
+      suppressModeGuard.value = true
+      mode.value = 'preview'
+      nextTick(() => {
+        suppressModeGuard.value = false
       })
-    } else {
-      throw new Error('Failed to reprocess document')
+      return
     }
-  } catch (error) {
-    console.error('[DEBUG] Error reprocessing document:', error)
-    toast({
-      title: 'Error',
-      description: 'Failed to reprocess document',
-      variant: 'destructive'
+
+    if (!pendingPrint.value) return
+    pendingPrint.value = false
+
+    suppressModeGuard.value = true
+    mode.value = 'preview'
+    nextTick(() => {
+      suppressModeGuard.value = false
+      setTimeout(() => {
+        window.print()
+      }, 1000)
     })
-  }
-}
+  })
+
+  eventbus.on('document:discard-section-edits-cancelled', (payload: any) => {
+    if (!payload?.documentId || payload.documentId !== documentID) return
+    if (payload?.reason !== 'preview') return
+    pendingPrint.value = false
+    pendingMode.value = null
+  })
+})
+
+// reprocessDocument removed (unused)
 </script>
 
 <style></style>
