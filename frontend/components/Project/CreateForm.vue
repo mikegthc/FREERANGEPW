@@ -95,7 +95,7 @@ watch(isOpen, (newVal: boolean, oldVal: boolean) => {
 
 const formSchema = toTypedSchema(
   z.object({
-    title: z.string().min(2)
+    title: z.string().min(2).max(255)
   })
 )
 

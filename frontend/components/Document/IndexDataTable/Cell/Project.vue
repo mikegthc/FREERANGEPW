@@ -5,7 +5,7 @@
     <PopoverTrigger as-child>
       <button
         @click.stop=""
-        class="flex items-center gap-1.5 px-2 py-1 -mx-2 -my-1 rounded-md text-muted-foreground hover:text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer">
+        class="w-32 flex items-center gap-1.5 px-2 py-1 -mx-2 -my-1 rounded-md text-muted-foreground hover:text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer">
         <span
           v-if="projectID !== null"
           class="truncate"
@@ -74,7 +74,11 @@
               class="flex items-center gap-2"
               @select="handleSelectProject(project.id)">
               <LucideFolder class="w-4 h-4 text-muted-foreground" />
-              <span class="flex-1">{{ project.title }}</span>
+              <span
+                class="flex-1 truncate"
+                :title="project.title">
+                {{ project.title }}
+              </span>
 
               <LucideCheck
                 v-if="projectID === project.id"

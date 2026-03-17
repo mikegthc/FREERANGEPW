@@ -1,7 +1,7 @@
 <template>
   <header
     role="banner"
-    class="color-bg w-full fixed top-0 left-0 z-10 flex justify-between items-center py-2 px-2 sm:px-4 border-b shadow-sm h-14">
+    class="color-bg w-full fixed top-0 left-0 z-10 flex justify-between items-center py-2 px-2 sm:px-4 border-b shadow-sm h-14 print:static">
     <div class="flex gap-2 sm:gap-3 items-center flex-shrink min-w-0">
       <slot name="header_mobile_menu"></slot>
       <slot name="header_left"></slot>

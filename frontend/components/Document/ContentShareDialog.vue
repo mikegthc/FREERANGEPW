@@ -28,18 +28,26 @@
       </div>
       <div class="space-y-2">
         <form
-          @submit.prevent="emailFormSubmit"
-          class="flex gap-2 items-center">
-          <input
-            data-slot="input"
-            type="email"
-            class="file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input flex w-full min-w-0 rounded-input border px-3 py-1 text-base bg-input-background transition-[color,box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm shadow-xs focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive flex-1 h-9"
-            placeholder="Enter email address"
-            v-model="emailText"
-            value="" />
+          @submit="onSubmit"
+          class="flex gap-2 items-start">
+          <FormField
+            v-slot="{ componentField }"
+            name="email">
+            <FormItem class="flex-1">
+              <FormControl>
+                <Input
+                  type="email"
+                  class="placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input flex w-full min-w-0 rounded-input border px-3 py-1 text-base bg-input-background transition-[color,box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm shadow-xs focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive flex-1 h-9"
+                  placeholder="Enter email address"
+                  v-bind="componentField" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          </FormField>
+
           <button
             data-slot="button"
-            :disabled="shareLoading || shareSuccess"
+            :disabled="shareLoading || shareSuccess || !form.meta.value.valid"
             type="submit"
             class="inline-flex items-center justify-center whitespace-nowrap rounded-button text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg:not([class*='size-'])]:size-4 shrink-0 [&amp;_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive shadow-xs bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 has-[&gt;svg]:px-3 min-w-[100px] h-9 gap-2">
             <template v-if="shareLoading">
@@ -110,6 +118,9 @@ import {
   LucideLoader2,
   LucideMail
 } from 'lucide-vue-next'
+import { toTypedSchema } from '@vee-validate/zod'
+import * as z from 'zod'
+import { useForm } from 'vee-validate'
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
 import { useToast } from '../ui/toast'
@@ -122,11 +133,26 @@ const { toast } = useToast()
 const shareLoading = ref(false)
 const shareSuccess = ref(false)
 
-const emailText = ref('')
+const formSchema = toTypedSchema(
+  z.object({
+    email: z
+      .string()
+      .min(1, 'Email is required')
+      .email('Please enter a valid email address.')
+      .optional()
+  })
+)
 
-const emailFormSubmit = () => {
-  inviteByEmail(emailText.value)
-}
+const form = useForm({
+  validationSchema: formSchema,
+  initialValues: {
+    email: ''
+  }
+})
+
+const onSubmit = form.handleSubmit((values) => {
+  inviteByEmail(values.email)
+})
 
 const inviteByEmail = async (email: string, sharedDocumentIndex?: number) => {
   if (!contentStore.document?.id) {
@@ -163,7 +189,6 @@ const inviteByEmail = async (email: string, sharedDocumentIndex?: number) => {
       } else {
         shareLoading.value = false
         shareSuccess.value = false
-        emailText.value = ''
       }
     }, 3000)
   } catch (error: any) {

@@ -131,7 +131,7 @@
         </div>
       </div>
     </TableCell>
-    <TableCell>
+    <TableCell class="px-0">
       <div
         class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-sm min-w-[140px]">
         <DocumentIndexDataTableCellProject
