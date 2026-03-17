@@ -1,0 +1,32 @@
+import { test, expect } from '@playwright/test';
+
+test('test', async ({ page }) => {
+  await page.goto('https://azcont-dev.digital-loop.com/login');
+  await page.getByRole('textbox', { name: 'Email' }).click();
+  await page.getByRole('textbox', { name: 'Email' }).fill('asd@.com');
+  await page.getByRole('textbox', { name: 'Email' }).press('Tab');
+  await page.getByRole('textbox', { name: 'Password' }).fill('asd');
+  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('textbox', { name: 'Email' }).press('ArrowLeft');
+  await page.getByRole('textbox', { name: 'Email' }).press('ArrowLeft');
+  await page.getByRole('textbox', { name: 'Email' }).press('ArrowLeft');
+  await page.getByRole('textbox', { name: 'Email' }).press('ArrowLeft');
+  await page.getByRole('textbox', { name: 'Email' }).fill('asd@s.com');
+  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByText('Wrong username or password!', { exact: true }).click();
+  await page.getByRole('textbox', { name: 'Email' }).click();
+  await page.getByRole('textbox', { name: 'Email' }).fill('suite-admin@digital-loop.com');
+  await page.getByRole('textbox', { name: 'Password' }).click();
+  await page.getByRole('textbox', { name: 'Password' }).fill('Dloop.123!');
+  await page.getByRole('button', { name: 'Login' }).click();
+  await page.locator('.lucide.w-6').first().click();
+  await page.getByRole('button', { name: 'Open Keyword Analysis' }).click();
+  await page.getByRole('row', { name: 'hauskredit 89 Intent:' }).getByRole('checkbox').click();
+  await page.getByRole('button', { name: 'Calculate' }).click();
+  await page.getByRole('button', { name: 'Calculate' }).click();
+  await page.getByLabel('Keyword Analysis', { exact: true }).getByText('Export').click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Export keywords on the brief' }).click();
+  const download = await downloadPromise;
+  await page.goto('https://azcont-dev.digital-loop.com/documents/267');
+});
