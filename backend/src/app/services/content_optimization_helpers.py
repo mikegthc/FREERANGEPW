@@ -53,6 +53,18 @@ def trim_context(s: str, max_chars: int) -> str:
     return s[:half] + " … " + s[-(max_chars - half - 3) :]
 
 
+def take_left_context(s: str, max_chars: int) -> str:
+    if len(s) <= max_chars:
+        return s
+    return "… " + s[-max_chars:]
+
+
+def take_right_context(s: str, max_chars: int) -> str:
+    if len(s) <= max_chars:
+        return s
+    return s[:max_chars] + " …"
+
+
 def compute_target_length(
     operation: RewriteOperation, section_type: str | None, sel_len: int
 ) -> int | None:

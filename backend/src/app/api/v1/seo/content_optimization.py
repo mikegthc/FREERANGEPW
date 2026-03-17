@@ -112,6 +112,8 @@ from src.app.services.content_optimization_helpers import (
     make_not_found_stream,
     prepare_rewrite_selection,
     render_prompt,
+    take_left_context,
+    take_right_context,
     trim_context,
 )
 from src.app.services.content_optimization_service import (
@@ -1192,8 +1194,8 @@ async def rewrite_page_content(
         next_section = "\n".join(
             page_content.content for page_content in below_page_contents
         )
-        prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
-        next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        prev_short = take_left_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        next_short = take_right_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
         try:
             rag_context = "\n\n".join(
                 f"score: {knowledge['score']}\ntext: {knowledge['text']}"
@@ -1406,8 +1408,8 @@ async def rewrite_multi_page_content(
         next_section = "\n".join(
             page_content.content for page_content in below_page_contents
         )
-        prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
-        next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        prev_short = take_left_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        next_short = take_right_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
         try:
             rag_context = "\n\n".join(
                 f"score: {knowledge['score']}\ntext: {knowledge['text']}"
@@ -1732,8 +1734,8 @@ async def generate_page_content(
         next_section = "\n".join(
             page_content.content for page_content in below_page_contents
         )
-        prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
-        next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        prev_short = take_left_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        next_short = take_right_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
         try:
             rag_context = "\n\n".join(
                 f"score: {knowledge['score']}\ntext: {knowledge['text']}"
