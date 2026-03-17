@@ -134,7 +134,7 @@
         name="header_center"
         v-if="documentData"
         v-slot:header_center>
-        <div class="flex justify-center w-full text-xs">
+        <div class="flex justify-center w-full text-xs print:hidden">
           <Tabs
             default-value="account"
             v-model="mode">
@@ -157,7 +157,7 @@
         v-slot:header_right
         name="header_right"
         v-if="documentData">
-        <div class="flex gap-2">
+        <div class="flex gap-2 print:hidden">
           <AppHeaderStatusSwitch :variant="'brief'" />
           <Button
             variant="outline"
@@ -171,7 +171,7 @@
     </AppHeader>
 
     <div
-      class="flex justify-center self-stretch mt-14 w-full max-w-full overflow-x-hidden">
+      class="flex justify-center self-stretch mt-14 w-full max-w-full overflow-x-hidden print:mt-0">
       <!-- Desktop Sidebar - Fixed on left -->
       <aside
         id="navigation"

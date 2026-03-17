@@ -30,17 +30,17 @@
         </div>
         <div class="p-4">
           <ClientOnly>
-            <div class="mx-auto relative">
+            <div class="mx-auto relative w-full">
               <div
                 role="img"
                 :aria-label="chartAriaLabel"
                 :aria-describedby="chartDescriptionId"
-                class="chart-container">
+                class="chart-container w-full overflow-hidden print:overflow-hidden">
                 <Line
                   v-if="chartData"
                   :data="chartData"
                   :options="chartOptions"
-                  class="w-full h-[280px]" />
+                  class="w-full h-[280px] print:w-full print:max-w-full print:h-[220px]" />
                 <div
                   class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12"
                   v-if="
@@ -248,8 +248,8 @@ const chartDescription = computed(() => {
 
   // Add trend information
   if (metrics.length >= 2) {
-    const latest = metrics[0]
-    const previous = metrics[1]
+    const latest = metrics[0]!
+    const previous = metrics[1]!
 
     const clicksChange = latest.clicks - previous.clicks
     const impressionsChange = latest.impressions - previous.impressions
