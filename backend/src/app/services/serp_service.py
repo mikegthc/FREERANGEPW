@@ -296,9 +296,16 @@ class SerpService:
 
             # Handle API errors
             if "error" in results:
-                error_msg = f"SERPAPI error: {results['error']}"
+                error_text = results["error"]
+                # "No results" is not an error — it means we've exhausted available results
+                if "hasn't returned any results" in error_text.lower():
+                    logger.info(
+                        f"SerpAPI returned no results (exhausted): {error_text}"
+                    )
+                    return SerpApiResponse(organic_results=[], raw_data=results)
+                error_msg = f"SERPAPI error: {error_text}"
                 logger.error(error_msg)
-                if "quota" in results["error"].lower():
+                if "quota" in error_text.lower():
                     return SerpApiResponse(error=error_msg, raw_data=results)
                 raise Retry(RETRY_DELAY)
 
