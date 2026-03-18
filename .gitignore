@@ -6,3 +6,5 @@ backend_archived
 .vscode/
 .idea/
 .DS_Store
+node_modules/
+newman/*.html
