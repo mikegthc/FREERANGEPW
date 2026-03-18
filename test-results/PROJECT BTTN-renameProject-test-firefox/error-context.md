@@ -2,164 +2,164 @@
 
 ```yaml
 - generic [ref=e3]:
-  - main [ref=e5]:
-    - generic [ref=e6]:
-      - generic [ref=e7]:
-        - link "Digital Loop Logo Digital Loop" [ref=e9] [cursor=pointer]:
-          - /url: /
-          - img "Digital Loop Logo" [ref=e10]
-          - generic [ref=e11]: Digital Loop
-        - navigation [ref=e13]:
-          - link "Projects" [ref=e14] [cursor=pointer]:
-            - /url: /projects
-            - img [ref=e15]
-            - text: Projects
-          - link "SEO Briefs" [ref=e17] [cursor=pointer]:
-            - /url: /?page=seo_brief
-            - img [ref=e18]
-            - text: SEO Briefs
-          - link "Content Optimizer" [ref=e24] [cursor=pointer]:
-            - /url: /?page=content_optimizer
-            - img [ref=e25]
-            - text: Content Optimizer
-        - 'button "User: Admin Germany Admin Germany" [ref=e30]':
-          - 'generic "User: Admin Germany" [ref=e31]':
-            - generic [ref=e32]: AG
-          - generic [ref=e33]: Admin Germany
-          - img [ref=e34]
-      - generic [ref=e38]:
-        - generic [ref=e39]:
-          - heading "Projects" [level=1] [ref=e40]
-          - button "Create Project" [ref=e42] [cursor=pointer]
-        - generic [ref=e45]:
-          - textbox "Search projects" [ref=e48]:
-            - /placeholder: Search...
-          - generic [ref=e49]:
-            - table [ref=e51]:
-              - rowgroup [ref=e52]:
-                - row "Name SEO Brief Content Optimization Actions" [ref=e53]:
-                  - columnheader [ref=e54]
-                  - columnheader "Name" [ref=e55]
-                  - columnheader "SEO Brief" [ref=e56]
-                  - columnheader "Content Optimization" [ref=e57]
-                  - columnheader "Actions" [ref=e58]
-              - rowgroup [ref=e59]:
-                - row "Versicherungsprojekttest 0 0 Actions" [ref=e60] [cursor=pointer]:
-                  - cell [ref=e61]:
-                    - img [ref=e62]
-                  - cell "Versicherungsprojekttest" [ref=e64]
-                  - cell "0" [ref=e65]:
-                    - button "0" [ref=e67]:
-                      - img [ref=e68]
-                      - text: "0"
-                  - cell "0" [ref=e74]:
-                    - button "0" [ref=e76]:
-                      - img [ref=e77]
-                      - text: "0"
-                  - cell "Actions" [ref=e81]:
-                    - button "Actions" [ref=e82]:
-                      - img [ref=e83]
-                - row "veer 0 0 Actions" [ref=e87] [cursor=pointer]:
-                  - cell [ref=e88]:
-                    - img [ref=e89]
-                  - cell "veer" [ref=e91]
-                  - cell "0" [ref=e92]:
-                    - button "0" [ref=e94]:
-                      - img [ref=e95]
-                      - text: "0"
-                  - cell "0" [ref=e101]:
-                    - button "0" [ref=e103]:
-                      - img [ref=e104]
-                      - text: "0"
-                  - cell "Actions" [ref=e108]:
-                    - button "Actions" [ref=e109]:
-                      - img [ref=e110]
-                - row "Veer 0 0 Actions" [ref=e114] [cursor=pointer]:
-                  - cell [ref=e115]:
-                    - img [ref=e116]
-                  - cell "Veer" [ref=e118]
-                  - cell "0" [ref=e119]:
-                    - button "0" [ref=e121]:
-                      - img [ref=e122]
-                      - text: "0"
-                  - cell "0" [ref=e128]:
-                    - button "0" [ref=e130]:
-                      - img [ref=e131]
-                      - text: "0"
-                  - cell "Actions" [ref=e135]:
-                    - button "Actions" [ref=e136]:
-                      - img [ref=e137]
-                - row "vee 2 0 Actions" [ref=e141] [cursor=pointer]:
-                  - cell [ref=e142]:
-                    - img [ref=e143]
-                  - cell "vee" [ref=e145]
-                  - cell "2" [ref=e146]:
-                    - button "2" [ref=e148]:
-                      - img [ref=e149]
-                      - text: "2"
-                  - cell "0" [ref=e155]:
-                    - button "0" [ref=e157]:
-                      - img [ref=e158]
-                      - text: "0"
-                  - cell "Actions" [ref=e162]:
-                    - button "Actions" [ref=e163]:
-                      - img [ref=e164]
-                - row "Versicherungsprojekttest 0 0 Actions" [ref=e168] [cursor=pointer]:
-                  - cell [ref=e169]:
-                    - img [ref=e170]
-                  - cell "Versicherungsprojekttest" [ref=e172]
-                  - cell "0" [ref=e173]:
-                    - button "0" [ref=e175]:
-                      - img [ref=e176]
-                      - text: "0"
-                  - cell "0" [ref=e182]:
-                    - button "0" [ref=e184]:
-                      - img [ref=e185]
-                      - text: "0"
-                  - cell "Actions" [ref=e189]:
-                    - button "Actions" [ref=e190]:
-                      - img [ref=e191]
-                - row "kw versicherung 2026 0 0 Actions" [ref=e195] [cursor=pointer]:
-                  - cell [ref=e196]:
-                    - img [ref=e197]
-                  - cell "kw versicherung 2026" [ref=e199]
-                  - cell "0" [ref=e200]:
-                    - button "0" [ref=e202]:
-                      - img [ref=e203]
-                      - text: "0"
-                  - cell "0" [ref=e209]:
-                    - button "0" [ref=e211]:
-                      - img [ref=e212]
-                      - text: "0"
-                  - cell "Actions" [ref=e216]:
-                    - button "Actions" [ref=e217]:
-                      - img [ref=e218]
-                - row "This is a test project 0 0 Actions" [ref=e222] [cursor=pointer]:
-                  - cell [ref=e223]:
-                    - img [ref=e224]
-                  - cell "This is a test project" [ref=e226]
-                  - cell "0" [ref=e227]:
-                    - button "0" [ref=e229]:
-                      - img [ref=e230]
-                      - text: "0"
-                  - cell "0" [ref=e236]:
-                    - button "0" [ref=e238]:
-                      - img [ref=e239]
-                      - text: "0"
-                  - cell "Actions" [ref=e243]:
-                    - button "Actions" [ref=e244]:
-                      - img [ref=e245]
-            - generic [ref=e249]:
-              - generic [ref=e250]: Page 1 of 1
-              - generic [ref=e252]:
-                - button "Previous page" [disabled]:
-                  - img
-                - button "Previous page" [disabled]:
-                  - img
-                - button "Next page" [disabled]:
-                  - img
-                - button "Previous page" [disabled]:
-                  - img
-  - region "Notifications (F8)":
-    - list
+    - main [ref=e5]:
+        - generic [ref=e6]:
+            - generic [ref=e7]:
+                - link "Digital Loop Logo Digital Loop" [ref=e9] [cursor=pointer]:
+                    - /url: /
+                    - img "Digital Loop Logo" [ref=e10]
+                    - generic [ref=e11]: Digital Loop
+                - navigation [ref=e13]:
+                    - link "Projects" [ref=e14] [cursor=pointer]:
+                        - /url: /projects
+                        - img [ref=e15]
+                        - text: Projects
+                    - link "SEO Briefs" [ref=e17] [cursor=pointer]:
+                        - /url: /?page=seo_brief
+                        - img [ref=e18]
+                        - text: SEO Briefs
+                    - link "Content Optimizer" [ref=e24] [cursor=pointer]:
+                        - /url: /?page=content_optimizer
+                        - img [ref=e25]
+                        - text: Content Optimizer
+                - 'button "User: Admin Germany Admin Germany" [ref=e30]':
+                    - 'generic "User: Admin Germany" [ref=e31]':
+                        - generic [ref=e32]: AG
+                    - generic [ref=e33]: Admin Germany
+                    - img [ref=e34]
+            - generic [ref=e38]:
+                - generic [ref=e39]:
+                    - heading "Projects" [level=1] [ref=e40]
+                    - button "Create Project" [ref=e42] [cursor=pointer]
+                - generic [ref=e45]:
+                    - textbox "Search projects" [ref=e48]:
+                        - /placeholder: Search...
+                    - generic [ref=e49]:
+                        - table [ref=e51]:
+                            - rowgroup [ref=e52]:
+                                - row "Name SEO Brief Content Optimization Actions" [ref=e53]:
+                                    - columnheader [ref=e54]
+                                    - columnheader "Name" [ref=e55]
+                                    - columnheader "SEO Brief" [ref=e56]
+                                    - columnheader "Content Optimization" [ref=e57]
+                                    - columnheader "Actions" [ref=e58]
+                            - rowgroup [ref=e59]:
+                                - row "Versicherungsprojekttest 0 0 Actions" [ref=e60] [cursor=pointer]:
+                                    - cell [ref=e61]:
+                                        - img [ref=e62]
+                                    - cell "Versicherungsprojekttest" [ref=e64]
+                                    - cell "0" [ref=e65]:
+                                        - button "0" [ref=e67]:
+                                            - img [ref=e68]
+                                            - text: "0"
+                                    - cell "0" [ref=e74]:
+                                        - button "0" [ref=e76]:
+                                            - img [ref=e77]
+                                            - text: "0"
+                                    - cell "Actions" [ref=e81]:
+                                        - button "Actions" [ref=e82]:
+                                            - img [ref=e83]
+                                - row "veer 0 0 Actions" [ref=e87] [cursor=pointer]:
+                                    - cell [ref=e88]:
+                                        - img [ref=e89]
+                                    - cell "veer" [ref=e91]
+                                    - cell "0" [ref=e92]:
+                                        - button "0" [ref=e94]:
+                                            - img [ref=e95]
+                                            - text: "0"
+                                    - cell "0" [ref=e101]:
+                                        - button "0" [ref=e103]:
+                                            - img [ref=e104]
+                                            - text: "0"
+                                    - cell "Actions" [ref=e108]:
+                                        - button "Actions" [ref=e109]:
+                                            - img [ref=e110]
+                                - row "Veer 0 0 Actions" [ref=e114] [cursor=pointer]:
+                                    - cell [ref=e115]:
+                                        - img [ref=e116]
+                                    - cell "Veer" [ref=e118]
+                                    - cell "0" [ref=e119]:
+                                        - button "0" [ref=e121]:
+                                            - img [ref=e122]
+                                            - text: "0"
+                                    - cell "0" [ref=e128]:
+                                        - button "0" [ref=e130]:
+                                            - img [ref=e131]
+                                            - text: "0"
+                                    - cell "Actions" [ref=e135]:
+                                        - button "Actions" [ref=e136]:
+                                            - img [ref=e137]
+                                - row "vee 2 0 Actions" [ref=e141] [cursor=pointer]:
+                                    - cell [ref=e142]:
+                                        - img [ref=e143]
+                                    - cell "vee" [ref=e145]
+                                    - cell "2" [ref=e146]:
+                                        - button "2" [ref=e148]:
+                                            - img [ref=e149]
+                                            - text: "2"
+                                    - cell "0" [ref=e155]:
+                                        - button "0" [ref=e157]:
+                                            - img [ref=e158]
+                                            - text: "0"
+                                    - cell "Actions" [ref=e162]:
+                                        - button "Actions" [ref=e163]:
+                                            - img [ref=e164]
+                                - row "Versicherungsprojekttest 0 0 Actions" [ref=e168] [cursor=pointer]:
+                                    - cell [ref=e169]:
+                                        - img [ref=e170]
+                                    - cell "Versicherungsprojekttest" [ref=e172]
+                                    - cell "0" [ref=e173]:
+                                        - button "0" [ref=e175]:
+                                            - img [ref=e176]
+                                            - text: "0"
+                                    - cell "0" [ref=e182]:
+                                        - button "0" [ref=e184]:
+                                            - img [ref=e185]
+                                            - text: "0"
+                                    - cell "Actions" [ref=e189]:
+                                        - button "Actions" [ref=e190]:
+                                            - img [ref=e191]
+                                - row "kw versicherung 2026 0 0 Actions" [ref=e195] [cursor=pointer]:
+                                    - cell [ref=e196]:
+                                        - img [ref=e197]
+                                    - cell "kw versicherung 2026" [ref=e199]
+                                    - cell "0" [ref=e200]:
+                                        - button "0" [ref=e202]:
+                                            - img [ref=e203]
+                                            - text: "0"
+                                    - cell "0" [ref=e209]:
+                                        - button "0" [ref=e211]:
+                                            - img [ref=e212]
+                                            - text: "0"
+                                    - cell "Actions" [ref=e216]:
+                                        - button "Actions" [ref=e217]:
+                                            - img [ref=e218]
+                                - row "This is a test project 0 0 Actions" [ref=e222] [cursor=pointer]:
+                                    - cell [ref=e223]:
+                                        - img [ref=e224]
+                                    - cell "This is a test project" [ref=e226]
+                                    - cell "0" [ref=e227]:
+                                        - button "0" [ref=e229]:
+                                            - img [ref=e230]
+                                            - text: "0"
+                                    - cell "0" [ref=e236]:
+                                        - button "0" [ref=e238]:
+                                            - img [ref=e239]
+                                            - text: "0"
+                                    - cell "Actions" [ref=e243]:
+                                        - button "Actions" [ref=e244]:
+                                            - img [ref=e245]
+                        - generic [ref=e249]:
+                            - generic [ref=e250]: Page 1 of 1
+                            - generic [ref=e252]:
+                                - button "Previous page" [disabled]:
+                                    - img
+                                - button "Previous page" [disabled]:
+                                    - img
+                                - button "Next page" [disabled]:
+                                    - img
+                                - button "Previous page" [disabled]:
+                                    - img
+    - region "Notifications (F8)":
+        - list
 ```

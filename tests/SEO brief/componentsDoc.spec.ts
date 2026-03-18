@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 test('test', async ({ page }) => {
-  await page.goto('https://azcont-dev.digital-loop.com/login');
-  await page.getByRole('textbox', { name: 'Email' }).click();
-  await page.getByRole('textbox', { name: 'Email' }).fill('suite-admin@digital-loop.com');
-  await page.getByRole('textbox', { name: 'Password' }).click();
-  await page.getByRole('textbox', { name: 'Password' }).fill('Dloop.123!');
+  await page.goto(process.env.BASE_URL!);
+  const emailInput = page.getByRole('textbox', { name: 'Email' });
+  const passwordInput = page.getByRole('textbox', { name: 'Password' });
+  await emailInput.fill(process.env.EMAIL_USER!);
+  await passwordInput.fill(process.env.PASSWORD_USER!);
   await page.getByRole('button', { name: 'Login' }).click();
   await expect(page.locator('.flex.items-center.gap-4').first()).toBeVisible();
   await expect(page.locator('.bg-blue-50').first()).toBeVisible();
@@ -23,4 +23,5 @@ test('test', async ({ page }) => {
   await expect(page.getByRole('cell', { name: 'hours ago' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'completed' }).first()).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Actions' }).first()).toBeVisible();
+  await page.close();
 });
