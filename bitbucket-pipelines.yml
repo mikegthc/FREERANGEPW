@@ -4,15 +4,14 @@ pipelines:
   branches:
     AZCONT-591-QA:
       - step:
-          name: Run Newman Suite with Credentials
+          name: Run Newman Suite with Full Config
           script:
-            # 1. Instalamos Newman y el reportero para los HTML
             - npm install -g newman newman-reporter-htmlextra
-            # 2. Ejecutamos Newman pasando las variables que tienes en tu .sh
             - newman run "newman/AZ Saas.postman_collection.json" \
               -e "newman/AZ Saas - Dev.postman_environment.json" \
+              --env-var "url=https://tu-url-de-dev.com" \
               --env-var "username=suite-admin@digital-loop.com" \
               --env-var "password=Dloop.123!" \
               -r htmlextra
           artifacts:
-            - newman/** # Esto asegura que el reporte generado se guarde en Bitbucket
+            - newman/**
