@@ -1,0 +1,10 @@
+image: node:18 # Imagen de Docker con Node.js
+
+pipelines:
+  branches:
+    suite-dev: # Esto define que el pipeline solo se ejecuta para esta rama
+      - step:
+          name: Run Newman Suite
+          script:
+            - npm install -g newman # Instala Newman globalmente en el contenedor
+            - newman run "newman/AZ Saas.postman_collection.json" -e "newman/AZ Saas - Dev.postman_environment.json" # Ejecuta tu colección con el ambiente
