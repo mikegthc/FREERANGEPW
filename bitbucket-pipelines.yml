@@ -4,14 +4,15 @@ pipelines:
   branches:
     AZCONT-591-QA:
       - step:
-          name: Run Newman Suite with Full Config
+          name: Run Newman Suite
           script:
             - npm install -g newman newman-reporter-htmlextra
             - newman run "newman/AZ Saas.postman_collection.json" \
               -e "newman/AZ Saas - Dev.postman_environment.json" \
-              --env-var "url=https://azcont-dev.digital-loop.com" \
+              --env-var "baseUrl=http://allianz-brief-dev.us-east-1.elasticbeanstalk.com" \
               --env-var "username=suite-admin@digital-loop.com" \
               --env-var "password=Dloop.123!" \
-              -r htmlextra
+              -r htmlextra \
+              --reporter-htmlextra-export "newman/reporte_qa.html" # Nombre fijo para el reporte
           artifacts:
-            - newman/**
+            - newman/reporte_qa.html # Solo guarda este archivo específico
