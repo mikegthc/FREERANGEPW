@@ -1,10 +1,18 @@
-image: node:18 # Imagen de Docker con Node.js
+image: node:18
 
 pipelines:
   branches:
-    AZCONT-591-QA: # Esto define que el pipeline solo se ejecuta para esta rama
+    AZCONT-591-QA:
       - step:
-          name: Run Newman Suite
+          name: Run Newman Suite with Credentials
           script:
-            - npm install -g newman # Instala Newman globalmente en el contenedor
-            - newman run "newman/AZ Saas.postman_collection.json" -e "newman/AZ Saas - Dev.postman_environment.json" # Ejecuta tu colección con el ambiente
+            # 1. Instalamos Newman y el reportero para los HTML
+            - npm install -g newman newman-reporter-htmlextra
+            # 2. Ejecutamos Newman pasando las variables que tienes en tu .sh
+            - newman run "newman/AZ Saas.postman_collection.json" \
+              -e "newman/AZ Saas - Dev.postman_environment.json" \
+              --env-var "username=suite-admin@digital-loop.com" \
+              --env-var "password=Dloop.123!" \
+              -r htmlextra
+          artifacts:
+            - newman/** # Esto asegura que el reporte generado se guarde en Bitbucket
