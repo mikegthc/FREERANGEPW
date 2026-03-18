@@ -9,7 +9,7 @@ pipelines:
             - npm install -g newman newman-reporter-htmlextra
             - newman run "newman/AZ Saas.postman_collection.json" \
               -e "newman/AZ Saas - Dev.postman_environment.json" \
-              --env-var "url=https://tu-url-de-dev.com" \
+              --env-var "url=https://azcont-dev.digital-loop.com" \
               --env-var "username=suite-admin@digital-loop.com" \
               --env-var "password=Dloop.123!" \
               -r htmlextra
