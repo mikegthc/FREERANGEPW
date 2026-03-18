@@ -2,7 +2,7 @@ image: node:18 # Imagen de Docker con Node.js
 
 pipelines:
   branches:
-    suite-dev: # Esto define que el pipeline solo se ejecuta para esta rama
+    AZCONT-591-QA: # Esto define que el pipeline solo se ejecuta para esta rama
       - step:
           name: Run Newman Suite
           script:
