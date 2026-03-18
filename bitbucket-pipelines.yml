@@ -1,10 +1,15 @@
-image: node:18 # Imagen de Docker con Node.js
+image: node:18
 
 pipelines:
   branches:
-    AZCONT-591-QA: # Esto define que el pipeline solo se ejecuta para esta rama
+    AZCONT-591-QA:
       - step:
-          name: Run Newman Suite
+          name: Run Newman Regression Suite
           script:
-            - npm install -g newman # Instala Newman globalmente en el contenedor
-            - newman run "newman/AZ Saas.postman_collection.json" -e "newman/AZ Saas - Dev.postman_environment.json" # Ejecuta tu colección con el ambiente
+            - npm install -g newman newman-reporter-htmlextra
+            - mkdir -p execution_reports
+            - chmod +x ejecutar_pruebas.sh
+            # Using the official URL and exporting the specific report
+            - ./ejecutar_pruebas.sh --env-var "baseUrl=https://azcont-dev-api.digital-loop.com" --reporter-htmlextra-export "execution_reports/qa_regression_report.html"
+          artifacts:
+            - execution_reports/qa_regression_report.html
