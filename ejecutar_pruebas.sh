@@ -10,7 +10,7 @@ echo "----------------------------------------------------"
 
 # Newman Execution with all original options
 # "$@" is VITAL: it allows the Pipeline to inject the baseUrl and report path
-newman run "newman/AZ Saas.postman_collection.json" \
+newman run "newman/AZ Saas Features.postman_collection.json" \
   -e "newman/AZ Saas - Dev.postman_environment.json" \
   --env-var "username=$USER" \
   --env-var "password=$PASS" \
