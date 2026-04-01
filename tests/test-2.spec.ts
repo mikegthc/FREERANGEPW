@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test';
+
+test('test', async ({ page }) => {
+  await page.goto('https://app-store.digital-loop.com/login');
+  await page.getByRole('button', { name: 'Alternative Login' }).click();
+  await page.locator('input[type="email"]').click();
+  await page.locator('input[type="email"]').fill('azd-app-store');
+  await page.locator('input[type="password"]').click();
+  await page.locator('input[type="password"]').fill('XZH0xyw-ymq!xqe6xfr');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await page.locator('input[type="email"]').click();
+  await page.locator('input[type="email"]').fill('admin@allianz.com');
+  await page.locator('div').filter({ hasText: 'LoginAI App Store Sign in' }).nth(5).click();
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await page.locator('input[type="email"]').click();
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.locator('input[type="email"]').press('ArrowLeft');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+});

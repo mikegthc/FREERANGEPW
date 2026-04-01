@@ -1,0 +1,30 @@
+name: API Regression Tests
+
+on:
+  push:
+    branches: ["main", "master"] # Se activa al subir cambios
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  test-api:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+
+      - name: Instalar Newman
+        run: npm install -g newman
+
+      - name: Ejecutar Pruebas con Newman
+        # Usamos comillas dobles para que los espacios en los nombres no rompan el comando
+        run: |
+          newman run "newman/AZ Saas.postman_collection.json" \
+          -e "newman/AZ Saas - Dev.postman_environment.json" \
+          --reporters cli
