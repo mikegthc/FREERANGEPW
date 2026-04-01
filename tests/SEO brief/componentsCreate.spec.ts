@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test';
+
+test('test', async ({ page }) => {
+  await page.goto(process.env.BASE_URL!);
+  const emailInput = page.getByRole('textbox', { name: 'Email' });
+  const passwordInput = page.getByRole('textbox', { name: 'Password' });
+  await emailInput.fill(process.env.EMAIL_USER!);
+  await passwordInput.fill(process.env.PASSWORD_USER!);
+  await page.getByRole('button', { name: 'Login' }).click();
+  await expect(page.getByRole('link', { name: 'SEO Briefs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create Document' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create Document' }).click();
+  await page.getByRole('heading', { name: 'Create Document' }).click({timeout:7000});
+  await page.getByText('Please provide the URL and').click();
+  await page.getByText('Document Name (Optional)').click();
+  await page.getByRole('textbox', { name: 'Document Name (Optional)' }).click();
+  await page.getByText('If left empty, the document').click();
+  await page.getByLabel('Focus Keyword').click();
+  await page.getByRole('textbox', { name: 'Focus Keyword' }).click();
+  await page.getByText('What is the URL you want to').click();
+  await page.getByRole('textbox', { name: 'What is the URL you want to' }).click();
+  await page.getByText('Page Type', { exact: true }).click();
+  await page.getByRole('combobox').filter({ hasText: 'Select Page Type' }).click();
+  await page.getByRole('option', { name: 'Landing' }).click();
+  await page.getByText('Country', { exact: true }).click();
+  await page.getByRole('combobox').filter({ hasText: 'Select Country' }).click();
+  await page.getByLabel('Germany', { exact: true }).getByText('Germany', { exact: true }).click();
+  await page.getByLabel('Create Document').getByText('Language', { exact: true }).click();
+  await page.getByRole('combobox').filter({ hasText: 'Select Language' }).click();
+  await page.getByLabel('German', { exact: true }).getByText('German', { exact: true }).click();
+  await page.getByLabel('Create Document').getByText('Team').click();
+  await page.getByRole('combobox').filter({ hasText: 'Allianz Germany (allianz.de' }).click();
+  await page.getByLabel('Allianz Germany (allianz.de').getByText('Allianz Germany (allianz.de').click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.close();
+});

@@ -7,9 +7,9 @@ pipelines:
           name: Run Newman Regression Suite
           script:
             - npm install -g newman newman-reporter-htmlextra
-            - mkdir -p execution_reports
+            - mkdir -p reports
             - chmod +x ejecutar_pruebas.sh
             # Using the official URL and exporting the specific report
             - ./ejecutar_pruebas.sh --env-var "baseUrl=https://azcont-dev-api.digital-loop.com" --reporter-htmlextra-export "execution_reports/qa_regression_report.html"
           artifacts:
-            - execution_reports/qa_regression_report.html
+            - reports/**

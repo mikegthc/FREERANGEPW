@@ -8,3 +8,16 @@ backend_archived
 .DS_Store
 node_modules/
 newman/*.html
+
+# Ignore reports
+reports/
+
+# Ignore temporal reports
+newman/*.xml
+newman/*.html
+newman-run-report*.xml
+
+# Ignore debugs logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

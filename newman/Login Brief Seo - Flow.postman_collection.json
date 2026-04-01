@@ -1,0 +1,298 @@
+{
+	"info": {
+		"_postman_id": "2f4d4e46-a9b5-476f-962a-6366271d504a",
+		"name": "Login Brief Seo - Flow",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "49229821",
+		"_collection_link": "https://mikegthc-7751652.postman.co/workspace/Mike-Patino's-Workspace~69cb8eab-da33-4dc1-8b6e-96da0f6c30ea/collection/49229821-2f4d4e46-a9b5-476f-962a-6366271d504a?action=share&source=collection_link&creator=49229821"
+	},
+	"item": [
+		{
+			"name": "1. Authentication",
+			"item": [
+				{
+					"name": "POST - OAuth2 Token Login",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// 1. Check if the response was successful (200 OK)",
+									"if (pm.response.code === 200) {",
+									"    ",
+									"    // 2. Safely parse the JSON response",
+									"    var jsonData = pm.response.json();",
+									"    ",
+									"    // 3. Verify that 'access_token' exists in the response body",
+									"    if (jsonData.access_token) {",
+									"        // Save the token into your Environment variables",
+									"        pm.environment.set(\"access_token\", jsonData.access_token);",
+									"        ",
+									"        // Success message in the Postman Console (Alt + Ctrl + C)",
+									"        console.log(\"✅ Token successfully captured: \" + jsonData.access_token.substring(0, 10) + \"...\");",
+									"    } else {",
+									"        console.log(\"⚠️ Login successful, but 'access_token' was not found in the JSON.\");",
+									"    }",
+									"",
+									"} else {",
+									"    // If server fails (500, 401, ECONNREFUSED), log the error status",
+									"    console.log(\"❌ Login failed. Status code: \" + pm.response.code);",
+									"}"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "urlencoded",
+							"urlencoded": [
+								{
+									"key": "username",
+									"value": "{{username}}"
+								},
+								{
+									"key": "password",
+									"value": "{{password}}"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/login/access-token",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"login",
+								"access-token"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "2. Tenants",
+			"item": [
+				{
+					"name": "GET - List Tenants",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// 1. Convertimos la respuesta a JSON",
+									"var jsonData = pm.response.json();",
+									"",
+									"// 2. Verificamos que la lista no esté vacía",
+									"if (jsonData && jsonData.length > 0) {",
+									"    ",
+									"    // CORRECCIÓN: Usamos .id porque así viene en la API",
+									"    var capturedId = jsonData[0].id;",
+									"    ",
+									"    // 3. Lo guardamos en la variable de colección para que la use el \"POST - Create Brief\"",
+									"    pm.collectionVariables.set(\"tenant_id\", capturedId);",
+									"    ",
+									"    console.log(\"✅ Tenant ID capturado con éxito: \" + capturedId);",
+									"} else {",
+									"    pm.expect.fail(\"❌ La lista de Tenants está vacía. No se puede continuar el flujo.\");",
+									"}"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/seo/tenant-users",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"seo",
+								"tenant-users"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "3. Brief Management",
+			"item": [
+				{
+					"name": "POST - Create Brief",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"var jsonData = pm.response.json();",
+									"pm.collectionVariables.set(\"brief_id\", jsonData.id);"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tenant_id\": {{tenant_id}},\n  \"brief_metadata\": {},\n  \"country\": \"de\",\n  \"display\": true,\n  \"focus_keyword\": \"best insurance plans\",\n  \"language\": \"de\",\n  \"title\": \"SEO Brief for Insurance Landing Page\",\n  \"url\": \"https://www.allianz.de/business/lkw-versicherung/\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/seo/briefs",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"seo",
+								"briefs"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "POST - Process Brief",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/seo/briefs/{{brief_id}}/process?force=false",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"seo",
+								"briefs",
+								"{{brief_id}}",
+								"process"
+							],
+							"query": [
+								{
+									"key": "force",
+									"value": "false"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "4. Brief Status & Overview",
+			"item": [
+				{
+					"name": "GET - Brief Processing Status",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/seo/briefs/{{brief_id}}/processing-status",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"seo",
+								"briefs",
+								"{{brief_id}}",
+								"processing-status"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET - Brief Overview",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/seo/briefs/{{brief_id}}/overview",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"seo",
+								"briefs",
+								"{{brief_id}}",
+								"overview"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "access_token",
+			"value": ""
+		},
+		{
+			"key": "tenant_id",
+			"value": ""
+		},
+		{
+			"key": "brief_id",
+			"value": ""
+		}
+	]
+}
