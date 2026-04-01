@@ -1,0 +1,1896 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="AZ Features SaaS" tests="186" time="73.120">
+  <testsuite name="api / GENERAL API / health / live / Liveness check" id="856ff986-10c3-4582-8b4b-8a880acb9e1d" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.581">
+    <testcase name="Status code is 200" time="0.581" classname="ApiGeneralApiHealthLiveLivenessCheck"/>
+    <testcase name="Response time is below 2000ms" time="0.581" classname="ApiGeneralApiHealthLiveLivenessCheck"/>
+    <testcase name="Content-Type header is application/json" time="0.581" classname="ApiGeneralApiHealthLiveLivenessCheck"/>
+    <testcase name="Response body is a valid JSON object" time="0.581" classname="ApiGeneralApiHealthLiveLivenessCheck"/>
+    <testcase name="Response body is not empty" time="0.581" classname="ApiGeneralApiHealthLiveLivenessCheck"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / health / ready / Readiness check" id="107223be-84f6-4614-89fe-ec4d6d8f0c36" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.179">
+    <testcase name="Status code is 200 or 503" time="0.179" classname="ApiGeneralApiHealthReadyReadinessCheck"/>
+    <testcase name="Response time is below 2000ms" time="0.179" classname="ApiGeneralApiHealthReadyReadinessCheck"/>
+    <testcase name="Content-Type header is application/json" time="0.179" classname="ApiGeneralApiHealthReadyReadinessCheck"/>
+    <testcase name="Response body is a valid JSON object" time="0.179" classname="ApiGeneralApiHealthReadyReadinessCheck"/>
+    <testcase name="Service is healthy - all components up" time="0.179" classname="ApiGeneralApiHealthReadyReadinessCheck"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / health / startup / Startup check" id="5b854334-dc84-4014-83dd-7f9b67602073" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.208">
+    <testcase name="Status code is 200 or 503" time="0.208" classname="ApiGeneralApiHealthStartupStartupCheck"/>
+    <testcase name="Response time is below 2000ms" time="0.208" classname="ApiGeneralApiHealthStartupStartupCheck"/>
+    <testcase name="Content-Type header is application/json" time="0.208" classname="ApiGeneralApiHealthStartupStartupCheck"/>
+    <testcase name="Response body is a valid JSON object" time="0.208" classname="ApiGeneralApiHealthStartupStartupCheck"/>
+    <testcase name="Startup completed - migrations and config loaded" time="0.208" classname="ApiGeneralApiHealthStartupStartupCheck"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / health / Liveness check" id="478e42d3-c0b7-4557-9c01-13aa7058394f" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.178">
+    <testcase name="Status code is 200 OK" time="0.178" classname="ApiGeneralApiHealthLivenessCheck"/>
+    <testcase name="Response time is less than 2000ms" time="0.178" classname="ApiGeneralApiHealthLivenessCheck"/>
+    <testcase name="Response has a JSON body" time="0.178" classname="ApiGeneralApiHealthLivenessCheck"/>
+    <testcase name="Response body contains a 'status' field that is a string" time="0.178" classname="ApiGeneralApiHealthLivenessCheck"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / version / Get API version" id="1fc71c12-e43a-4199-bede-76d22c2a30be" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.176"/>
+  <testsuite name="api / GENERAL API / login / access-token / OAuth2-compatible token login" id="bb1c8f18-8a83-49b7-a055-ba4bd1aeba04" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.530"/>
+  <testsuite name="api / GENERAL API / login / refresh-token / Refresh access token" id="341a8e63-0b18-446b-99d9-b10654b265bc" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.183"/>
+  <testsuite name="api / GENERAL API / login / Login with email and password" id="65070aa4-7011-4f68-9b52-fb01dc3d66d7" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.181"/>
+  <testsuite name="api / GENERAL API / login / Login with email" id="7bdd08b9-136f-42b2-8d1a-c5578dbfd8fb" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.183"/>
+  <testsuite name="api / GENERAL API / logout / Logout timeout / Logout Timeout" id="a26326b9-b10d-4ead-85e4-8e3ded290d67" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="1" errors="0" time="0.185">
+    <testcase name="Status code is 200" time="0.185" classname="ApiGeneralApiLogoutLogoutTimeoutLogoutTimeout"/>
+    <testcase name="[NEGATIVE] Timeout Simulation - Threshold: 100ms" time="0.185" classname="ApiGeneralApiLogoutLogoutTimeoutLogoutTimeout">
+      <failure type="AssertionFailure" message="TIMEOUT DETECTED: The server took 185ms, which is above the allowed 100ms for this test case.: expected 185 to be below 100">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / GENERAL API / logout / Logout timeout / Logout Timeout.]]>
+        <![CDATA[Test description: [NEGATIVE] Timeout Simulation - Threshold: 100ms.]]>
+        <![CDATA[Error message: TIMEOUT DETECTED: The server took 185ms, which is above the allowed 100ms for this test case.: expected 185 to be below 100.]]>
+        <![CDATA[Stacktrace: AssertionError: TIMEOUT DETECTED: The server took 185ms, which is above the allowed 100ms for this test case.: expected 185 to be below 100
+   at Object.eval sandbox-script.js:2:10).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="api / GENERAL API / logout / Logout" id="e2e979ec-7d07-4a94-9ecb-f321e608b4af" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.178"/>
+  <testsuite name="api / GENERAL API / users / List all users" id="c28d9e2c-88c4-48e7-b68f-c6e91782aa09" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.185"/>
+  <testsuite name="api / GENERAL API / users / Get current user profile" id="8366c446-8330-4290-8804-aada0f93334a" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.184"/>
+  <testsuite name="api / GENERAL API / users / Get user by username" id="869d3ca1-b4f9-4f62-8d5b-f65407c2e611" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="0" errors="0" time="0.179">
+    <testcase name="Status code is 200" time="0.179" classname="ApiGeneralApiUsersGetUserByUsername"/>
+    <testcase name="Response contains user details" time="0.179" classname="ApiGeneralApiUsersGetUserByUsername"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / auth / allianz / Login Allianz" id="fde6dc21-87ca-4ca7-95d1-395b72d3cbfe" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="1.129"/>
+  <testsuite name="api / GENERAL API / auth / callback / Auth Callback" id="a4ca3d98-584b-44ca-b8cf-c49db03ab435" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.347">
+    <testcase name="Response status is 200 or 404" time="0.347" classname="ApiGeneralApiAuthCallbackAuthCallback"/>
+    <testcase name="Query parameters were sent correctly" time="0.347" classname="ApiGeneralApiAuthCallbackAuthCallback"/>
+    <testcase name="Server handled the mock code" time="0.347" classname="ApiGeneralApiAuthCallbackAuthCallback"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / tasks / info / {task_id} / Get background task status" id="6848a237-993a-4e8e-a3ec-b5f03c8394dc" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.173">
+    <testcase name="Response status is 200 or 404" time="0.173" classname="ApiGeneralApiTasksInfoTaskIdGetBackgroundTaskStatus"/>
+    <testcase name="Error response contains 'detail' property" time="0.173" classname="ApiGeneralApiTasksInfoTaskIdGetBackgroundTaskStatus"/>
+    <testcase name="Response time is within acceptable limits" time="0.173" classname="ApiGeneralApiTasksInfoTaskIdGetBackgroundTaskStatus"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / metrics / Metrics" id="3ed70136-e1a1-4967-9b8f-6ec5ddd2a162" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="1.235"/>
+  <testsuite name="api / GENERAL API / performance / {brief_id} / Get brief performance data" id="ffda8c06-e737-4ecf-bc7e-db6ef6add2aa" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="3" errors="0" time="0.175">
+    <testcase name="Status code is 200 OK" time="0.175" classname="ApiGeneralApiPerformanceBriefIdGetBriefPerformanceData">
+      <failure type="AssertionFailure" message="expected 401 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / GENERAL API / performance / {brief_id} / Get brief performance data.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 401 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 401 to equal 200
+   at Object.eval sandbox-script.js:1:19).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response contains display and metrics data" time="0.175" classname="ApiGeneralApiPerformanceBriefIdGetBriefPerformanceData">
+      <failure type="AssertionFailure" message="expected undefined to be a boolean">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / GENERAL API / performance / {brief_id} / Get brief performance data.]]>
+        <![CDATA[Test description: Response contains display and metrics data.]]>
+        <![CDATA[Error message: expected undefined to be a boolean.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to be a boolean
+   at Object.eval sandbox-script.js:2:19).]]>
+      </failure>
+    </testcase>
+    <testcase name="Metrics contain realistic performance values" time="0.175" classname="ApiGeneralApiPerformanceBriefIdGetBriefPerformanceData">
+      <failure type="AssertionFailure" message="Cannot read properties of undefined (reading '0')">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / GENERAL API / performance / {brief_id} / Get brief performance data.]]>
+        <![CDATA[Test description: Metrics contain realistic performance values.]]>
+        <![CDATA[Error message: Cannot read properties of undefined (reading '0').]]>
+        <![CDATA[Stacktrace: TypeError: Cannot read properties of undefined (reading '0')
+   at Object.eval sandbox-script.js:3:19).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is optimal" time="0.175" classname="ApiGeneralApiPerformanceBriefIdGetBriefPerformanceData"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / password-reset / request / Request Password Reset" id="b1464bc2-41d0-4535-bbc9-3e6ed4a027d4" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.569"/>
+  <testsuite name="api / GENERAL API / password-reset / reset / Reset Password" id="a07a09c7-7220-41a3-8598-cb06aa43eedb" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.178"/>
+  <testsuite name="api / GENERAL API / password-reset / change / Change Password" id="e6b65fdd-57b3-4c9f-8540-f771bab0c450" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.178"/>
+  <testsuite name="api / GENERAL API / users Copy / {username} / Update a user" id="06457db8-4c93-415f-96d2-6d9a8487793e" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.184"/>
+  <testsuite name="api / GENERAL API / users Copy / {username} / Delete a user" id="9d599b2e-8996-4b80-b161-deebd07e2295" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.178"/>
+  <testsuite name="api / GENERAL API / users Copy / Create a new user" id="02e2d964-0e0a-46df-983b-d14aa93fa0e8" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.183">
+    <testcase name="Status code is 201 or 422" time="0.183" classname="ApiGeneralApiUsersCopyCreateANewUser"/>
+    <testcase name="Handled Validation Error: Check input fields" time="0.183" classname="ApiGeneralApiUsersCopyCreateANewUser"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.183" classname="ApiGeneralApiUsersCopyCreateANewUser"/>
+  </testsuite>
+  <testsuite name="api / GENERAL API / users Copy / List all users" id="eb422472-b179-478b-a488-46db53bb5a3b" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.187">
+    <testcase name="Status code is 200 OK" time="0.187" classname="ApiGeneralApiUsersCopyListAllUsers"/>
+    <testcase name="Response is a valid array of users" time="0.187" classname="ApiGeneralApiUsersCopyListAllUsers"/>
+    <testcase name="Response time is stable (&lt;1500ms)" time="0.187" classname="ApiGeneralApiUsersCopyListAllUsers"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / steps / competitors / serp / Get cached SERP results for competitors step" id="8bad68a5-e3f3-4985-8b28-15df5c6519bb" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.186">
+    <testcase name="Status code is 200 or 404" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompetitorsSerpGetCachedSerpResultsForCompetitorsStep"/>
+    <testcase name="Error detail matches API standards" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompetitorsSerpGetCachedSerpResultsForCompetitorsStep"/>
+    <testcase name="Content-Type is application/json" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompetitorsSerpGetCachedSerpResultsForCompetitorsStep"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / steps / competitors / serp / Trigger a fresh SERP search for competitors step" id="4460cc44-4aa5-4e40-9f07-c6fc7c922077" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="0" errors="0" time="0.185">
+    <testcase name="Status code is 201, 202 or 404 (Mock scenario)" time="0.185" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompetitorsSerpTriggerAFreshSerpSearchForCompetitorsStep"/>
+    <testcase name="Standard 404 response for missing ID" time="0.185" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompetitorsSerpTriggerAFreshSerpSearchForCompetitorsStep"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / steps / complete / Finalize the content generation wizard" id="5d9a857f-8a34-4425-9d8a-f360901035af" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.184">
+    <testcase name="Status code is 200 or 404 (Wizard Completion Mock)" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompleteFinalizeTheContentGenerationWizard"/>
+    <testcase name="Expected Not Found error for mock ID" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompleteFinalizeTheContentGenerationWizard">
+      <failure type="AssertionFailure" message="expected 'Content generation not found' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT GENERATIONS / content-generations / content_generation_id / steps / complete / Finalize the content generation wizard.]]>
+        <![CDATA[Test description: Expected Not Found error for mock ID.]]>
+        <![CDATA[Error message: expected 'Content generation not found' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Content generation not found' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:29).]]>
+      </failure>
+    </testcase>
+    <testcase name="Finalization request processed within limits" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdStepsCompleteFinalizeTheContentGenerationWizard"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / keyword_analysis / preview / Preview keyword analysis with custom scoring weights" id="adbdd37b-336f-40ba-96da-2298597a2847" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.184">
+    <testcase name="Status code is 200 or 422" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomScoringWeights"/>
+    <testcase name="Request contains custom scoring weights" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomScoringWeights"/>
+    <testcase name="Response time is healthy (under 800ms)" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomScoringWeights"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / keyword_analysis / Get keyword analysis for a content generation" id="c5b70b2d-89b9-4431-b78f-48643a084194" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.186">
+    <testcase name="Status code is 200 or 404" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdKeywordAnalysisGetKeywordAnalysisForAContentGeneration"/>
+    <testcase name="Response contains 'Not Found' detail" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdKeywordAnalysisGetKeywordAnalysisForAContentGeneration"/>
+    <testcase name="Response contains metadata structure if successful" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdKeywordAnalysisGetKeywordAnalysisForAContentGeneration"/>
+    <testcase name="Response time is within SLA (under 500ms)" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdKeywordAnalysisGetKeywordAnalysisForAContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / add_keywords / Add keywords to a content generation" id="8af74bd5-84f1-4eec-934b-2fc41632542d" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.183">
+    <testcase name="Status code is 200 or 422" time="0.183" classname="ApiContentGenerationsContentGenerationsContentGenerationIdAddKeywordsAddKeywordsToAContentGeneration"/>
+    <testcase name="Request body contains required keyword mapping" time="0.183" classname="ApiContentGenerationsContentGenerationsContentGenerationIdAddKeywordsAddKeywordsToAContentGeneration"/>
+    <testcase name="Response time is under 500ms" time="0.183" classname="ApiContentGenerationsContentGenerationsContentGenerationIdAddKeywordsAddKeywordsToAContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / get_keywords_by_ids / Get keywords by IDs for a content generation" id="257ad3cd-140f-4257-bb65-8a98bd9c314c" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.186">
+    <testcase name="Status code is 200 or 422" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdGetKeywordsByIdsGetKeywordsByIDsForAContentGeneration"/>
+    <testcase name="Response contains keyword data if successful" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdGetKeywordsByIdsGetKeywordsByIDsForAContentGeneration"/>
+    <testcase name="Response is JSON and within performance limits" time="0.186" classname="ApiContentGenerationsContentGenerationsContentGenerationIdGetKeywordsByIdsGetKeywordsByIDsForAContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / metadata / Get content generation metadata" id="f6ff2c02-39e7-4446-b38d-93c612ed3d7e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.183">
+    <testcase name="Status code is 200 or 404" time="0.183" classname="ApiContentGenerationsContentGenerationsContentGenerationIdMetadataGetContentGenerationMetadata"/>
+    <testcase name="Response contains competitor analysis if successful" time="0.183" classname="ApiContentGenerationsContentGenerationsContentGenerationIdMetadataGetContentGenerationMetadata"/>
+    <testcase name="Error response matches global detail format" time="0.183" classname="ApiContentGenerationsContentGenerationsContentGenerationIdMetadataGetContentGenerationMetadata"/>
+    <testcase name="Response time is within acceptable SEO tool limits" time="0.183" classname="ApiContentGenerationsContentGenerationsContentGenerationIdMetadataGetContentGenerationMetadata"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / metadata / Update content generation metadata" id="d356d38b-6a19-4798-9e19-14ff8305e356" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.181"/>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / competitor_analysis / Get competitor analysis for a content generation" id="25f3e20f-64d3-4e64-99ef-0bcf555e553e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.184">
+    <testcase name="Status code is 200 or 404" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdCompetitorAnalysisGetCompetitorAnalysisForAContentGeneration"/>
+    <testcase name="Response contains full generation details if successful" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdCompetitorAnalysisGetCompetitorAnalysisForAContentGeneration"/>
+    <testcase name="Error detail matches the API standard" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdCompetitorAnalysisGetCompetitorAnalysisForAContentGeneration"/>
+    <testcase name="Response is JSON and within performance limits" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdCompetitorAnalysisGetCompetitorAnalysisForAContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / headline_analysis / Get Content Generation Headline Analysis" id="f4617af9-7274-4dd1-85b8-861131c28192" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.182">
+    <testcase name="Status code is 200 or 404" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisGetContentGenerationHeadlineAnalysis"/>
+    <testcase name="Response contains headline analysis if successful" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisGetContentGenerationHeadlineAnalysis"/>
+    <testcase name="Error detail matches 'Not Found' standard" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisGetContentGenerationHeadlineAnalysis"/>
+    <testcase name="Response time is within SLA (under 700ms)" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisGetContentGenerationHeadlineAnalysis"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / headline_analysis / Update Content Generation Headline Analysis" id="d97cce80-966f-4831-b460-f09476fadda3" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.182">
+    <testcase name="Status code is 200 or 404" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisUpdateContentGenerationHeadlineAnalysis"/>
+    <testcase name="Request body contains valid analysis scores" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisUpdateContentGenerationHeadlineAnalysis"/>
+    <testcase name="Error detail matches API standard format" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisUpdateContentGenerationHeadlineAnalysis"/>
+    <testcase name="Update request processed quickly (under 600ms)" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdHeadlineAnalysisUpdateContentGenerationHeadlineAnalysis"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / regenerate_headline_analysis / Regenerate Headline Analysis" id="88949837-ea9b-4ee5-8130-e28e22cef03f" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.179">
+    <testcase name="Status code is 201 or 404" time="0.179" classname="ApiContentGenerationsContentGenerationsContentGenerationIdRegenerateHeadlineAnalysisRegenerateHeadlineAnalysis"/>
+    <testcase name="Request body contains necessary content state" time="0.179" classname="ApiContentGenerationsContentGenerationsContentGenerationIdRegenerateHeadlineAnalysisRegenerateHeadlineAnalysis"/>
+    <testcase name="Error follows consistent 'Not Found' detail format" time="0.179" classname="ApiContentGenerationsContentGenerationsContentGenerationIdRegenerateHeadlineAnalysisRegenerateHeadlineAnalysis"/>
+    <testcase name="Regeneration request acknowledged within 800ms" time="0.179" classname="ApiContentGenerationsContentGenerationsContentGenerationIdRegenerateHeadlineAnalysisRegenerateHeadlineAnalysis"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / question_analysis / Get question analysis for a content generation" id="62bec041-644f-4906-95c3-f61512f59939" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.181">
+    <testcase name="Status code is 200 or 404" time="0.181" classname="ApiContentGenerationsContentGenerationsContentGenerationIdQuestionAnalysisGetQuestionAnalysisForAContentGeneration"/>
+    <testcase name="Response contains question analysis if successful" time="0.181" classname="ApiContentGenerationsContentGenerationsContentGenerationIdQuestionAnalysisGetQuestionAnalysisForAContentGeneration"/>
+    <testcase name="Error detail matches the API standard" time="0.181" classname="ApiContentGenerationsContentGenerationsContentGenerationIdQuestionAnalysisGetQuestionAnalysisForAContentGeneration"/>
+    <testcase name="Response time is healthy (under 600ms)" time="0.181" classname="ApiContentGenerationsContentGenerationsContentGenerationIdQuestionAnalysisGetQuestionAnalysisForAContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / Get a content generation by ID" id="a5a1f24e-0089-42df-82ae-ec6b77c400fe" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.179">
+    <testcase name="Status code is 200 or 404" time="0.179" classname="ApiContentGenerationsContentGenerationsContentGenerationIdGetAContentGenerationById"/>
+    <testcase name="Error detail matches the standard format" time="0.179" classname="ApiContentGenerationsContentGenerationsContentGenerationIdGetAContentGenerationById"/>
+    <testcase name="Response time is within acceptable limits (under 600ms)" time="0.179" classname="ApiContentGenerationsContentGenerationsContentGenerationIdGetAContentGenerationById"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / Update a content generation" id="e2b704dd-b35e-4fa0-9e91-26aa10abddc4" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.184">
+    <testcase name="Status code is 200 or 404" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdUpdateAContentGeneration"/>
+    <testcase name="Request body contains valid content generation updates" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdUpdateAContentGeneration"/>
+    <testcase name="Error detail matches the standard 'Not Found' format" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdUpdateAContentGeneration"/>
+    <testcase name="Response time is within acceptable limits (under 800ms)" time="0.184" classname="ApiContentGenerationsContentGenerationsContentGenerationIdUpdateAContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / Delete a content generation" id="1a822cd5-68a5-4684-ae56-0979cf614541" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.182">
+    <testcase name="Status code is 200, 204 or 404" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdDeleteAContentGeneration"/>
+    <testcase name="Error detail matches the standard format" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdDeleteAContentGeneration"/>
+    <testcase name="Delete operation completed within 800ms" time="0.182" classname="ApiContentGenerationsContentGenerationsContentGenerationIdDeleteAContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / List content generations" id="8cc5036c-36a7-4765-a7f3-b51d5fd2aaa3" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.187">
+    <testcase name="Status code is 200 or 404" time="0.187" classname="ApiContentGenerationsContentGenerationsContentGenerationIdListContentGenerations"/>
+    <testcase name="Response contains the expected content generation items" time="0.187" classname="ApiContentGenerationsContentGenerationsContentGenerationIdListContentGenerations"/>
+    <testcase name="Response time is under 800ms" time="0.187" classname="ApiContentGenerationsContentGenerationsContentGenerationIdListContentGenerations"/>
+  </testsuite>
+  <testsuite name="api / CONTENT GENERATIONS / content-generations / content_generation_id / Create a new content generation" id="508b2a2d-a94d-4eb2-844b-e1bb7dfa3ede" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="1" errors="0" time="0.188">
+    <testcase name="Status code is 201 or 404 (Mock Scenario)" time="0.188" classname="ApiContentGenerationsContentGenerationsContentGenerationIdCreateANewContentGeneration">
+      <failure type="AssertionFailure" message="expected 400 to be one of [ 201, 404 ]">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT GENERATIONS / content-generations / content_generation_id / Create a new content generation.]]>
+        <![CDATA[Test description: Status code is 201 or 404 (Mock Scenario).]]>
+        <![CDATA[Error message: expected 400 to be one of [ 201, 404 ].]]>
+        <![CDATA[Stacktrace: AssertionError: expected 400 to be one of [ 201, 404 ]
+   at Object.eval sandbox-script.js:1:45).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request body title matches mock data" time="0.188" classname="ApiContentGenerationsContentGenerationsContentGenerationIdCreateANewContentGeneration"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / process / Process a content optimization" id="2488018d-4af1-4917-90f6-ba246049b575" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="3" errors="0" time="0.209">
+    <testcase name="Status code is 404 Not Found" time="0.209" classname="ApiContentOptimizationContentOptimizationIdProcessProcessAContentOptimization">
+      <failure type="AssertionFailure" message="expected 500 to equal 404">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / process / Process a content optimization.]]>
+        <![CDATA[Test description: Status code is 404 Not Found.]]>
+        <![CDATA[Error message: expected 500 to equal 404.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 500 to equal 404
+   at Object.eval sandbox-script.js:1:46).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response contains 'Content optimization not found'" time="0.209" classname="ApiContentOptimizationContentOptimizationIdProcessProcessAContentOptimization">
+      <failure type="AssertionFailure" message="Unexpected token 'I' at 1:1&#xA;Internal Server Error&#xA;^">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / process / Process a content optimization.]]>
+        <![CDATA[Test description: Response contains 'Content optimization not found'.]]>
+        <![CDATA[Error message: Unexpected token 'I' at 1:1
+Internal Server Error
+^.]]>
+        <![CDATA[Stacktrace: JSONError: Unexpected token 'I' at 1:1
+Internal Server Error
+^
+   at Object.eval sandbox-script.js:2:46).]]>
+      </failure>
+    </testcase>
+    <testcase name="Check 'force' parameter in request" time="0.209" classname="ApiContentOptimizationContentOptimizationIdProcessProcessAContentOptimization"/>
+    <testcase name="Validate target process ID" time="0.209" classname="ApiContentOptimizationContentOptimizationIdProcessProcessAContentOptimization">
+      <failure type="AssertionFailure" message="expected [ 'api', 'v1', 'seo', …(3) ] to include '323'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / process / Process a content optimization.]]>
+        <![CDATA[Test description: Validate target process ID.]]>
+        <![CDATA[Error message: expected [ 'api', 'v1', 'seo', …(3) ] to include '323'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected [ 'api', 'v1', 'seo', …(3) ] to include '323'
+   at Object.eval sandbox-script.js:4:46).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is stable (&lt;800ms)" time="0.209" classname="ApiContentOptimizationContentOptimizationIdProcessProcessAContentOptimization"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / processing-status / Get processing status" id="54f5029e-3704-46d9-a42f-6e08ea10a06e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="3" errors="0" time="0.204">
+    <testcase name="Status code is 404 Not Found" time="0.204" classname="ApiContentOptimizationContentOptimizationIdProcessingStatusGetProcessingStatus">
+      <failure type="AssertionFailure" message="expected 200 to equal 404">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / processing-status / Get processing status.]]>
+        <![CDATA[Test description: Status code is 404 Not Found.]]>
+        <![CDATA[Error message: expected 200 to equal 404.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 200 to equal 404
+   at Object.eval sandbox-script.js:1:47).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response contains specific 'not found' message" time="0.204" classname="ApiContentOptimizationContentOptimizationIdProcessingStatusGetProcessingStatus">
+      <failure type="AssertionFailure" message="expected undefined to equal 'Content optimization not found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / processing-status / Get processing status.]]>
+        <![CDATA[Test description: Response contains specific 'not found' message.]]>
+        <![CDATA[Error message: expected undefined to equal 'Content optimization not found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to equal 'Content optimization not found'
+   at Object.eval sandbox-script.js:2:47).]]>
+      </failure>
+    </testcase>
+    <testcase name="Validation of ID in request path" time="0.204" classname="ApiContentOptimizationContentOptimizationIdProcessingStatusGetProcessingStatus">
+      <failure type="AssertionFailure" message="expected [ 'api', 'v1', 'seo', …(3) ] to include '323'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / processing-status / Get processing status.]]>
+        <![CDATA[Test description: Validation of ID in request path.]]>
+        <![CDATA[Error message: expected [ 'api', 'v1', 'seo', …(3) ] to include '323'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected [ 'api', 'v1', 'seo', …(3) ] to include '323'
+   at Object.eval sandbox-script.js:3:47).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is stable (&lt;800ms)" time="0.204" classname="ApiContentOptimizationContentOptimizationIdProcessingStatusGetProcessingStatus"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / metadata / restore / Restore original page metadata" id="c5360253-3795-4cd7-a3ea-d15077678a7b" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.807"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / metadata / rewrite / AI-rewrite page metadata (title or description)" id="71bdefb0-ea15-420d-8866-5ffc6c1a62c5" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.344"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / metadata / Get page metadata" id="4ea67614-22dd-43b8-856b-5546ae17b98a" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.200"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / metadata / Update page metadata" id="236d1f3f-1571-4152-a3b4-e875ada20c29" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.245"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / create-multi / Create multiple page content sections" id="50e4bc3b-00c9-49c7-ad08-436962489890" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.183">
+    <testcase name="Status code is 422 Unprocessable Content" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateMultiCreateMultiplePageContentSections"/>
+    <testcase name="Error detail matches 'missing' model attributes" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateMultiCreateMultiplePageContentSections"/>
+    <testcase name="Payload was sent as an Object/Dictionary" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateMultiCreateMultiplePageContentSections"/>
+    <testcase name="Validation error returned quickly (&lt;500ms)" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateMultiCreateMultiplePageContentSections"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / update-multi / Update multiple page content sections" id="d0ef22b9-45f4-4371-8111-fc072ba6326f" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.177">
+    <testcase name="Status code is 422 Unprocessable Content" time="0.177" classname="ApiContentOptimizationContentOptimizationIdPageContentsUpdateMultiUpdateMultiplePageContentSections"/>
+    <testcase name="Validation error detail matches server response" time="0.177" classname="ApiContentOptimizationContentOptimizationIdPageContentsUpdateMultiUpdateMultiplePageContentSections"/>
+    <testcase name="Response time is within acceptable limits" time="0.177" classname="ApiContentOptimizationContentOptimizationIdPageContentsUpdateMultiUpdateMultiplePageContentSections"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / delete-multi / Delete multiple page content sections" id="4b7edd1b-2959-4524-a9c0-d722b8c2c314" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.204">
+    <testcase name="Status code is 404 Not Found" time="0.204" classname="ApiContentOptimizationContentOptimizationIdPageContentsDeleteMultiDeleteMultiplePageContentSections"/>
+    <testcase name="Error message matches 'PageContent items not found'" time="0.204" classname="ApiContentOptimizationContentOptimizationIdPageContentsDeleteMultiDeleteMultiplePageContentSections"/>
+    <testcase name="Request body contains an array of IDs" time="0.204" classname="ApiContentOptimizationContentOptimizationIdPageContentsDeleteMultiDeleteMultiplePageContentSections"/>
+    <testcase name="Response time is under 1000ms" time="0.204" classname="ApiContentOptimizationContentOptimizationIdPageContentsDeleteMultiDeleteMultiplePageContentSections"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / restore-multi / Restore multiple deleted page content sections" id="55682743-8985-44af-8674-f8b50d16935c" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.202">
+    <testcase name="Status code is 404 Not Found" time="0.202" classname="ApiContentOptimizationContentOptimizationIdPageContentsRestoreMultiRestoreMultipleDeletedPageContentSections"/>
+    <testcase name="Error detail matches 'PageContent items not found'" time="0.202" classname="ApiContentOptimizationContentOptimizationIdPageContentsRestoreMultiRestoreMultipleDeletedPageContentSections"/>
+    <testcase name="Authorization header is present" time="0.202" classname="ApiContentOptimizationContentOptimizationIdPageContentsRestoreMultiRestoreMultipleDeletedPageContentSections"/>
+    <testcase name="Response time is within range (&lt;800ms)" time="0.202" classname="ApiContentOptimizationContentOptimizationIdPageContentsRestoreMultiRestoreMultipleDeletedPageContentSections"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / replace-multi / Replace a contiguous range of page content sections" id="28781dde-9ee4-403b-bdf4-336fb16992f5" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.205">
+    <testcase name="Status code is 404 Not Found" time="0.205" classname="ApiContentOptimizationContentOptimizationIdPageContentsReplaceMultiReplaceAContiguousRangeOfPageContentSections"/>
+    <testcase name="Error detail matches 'PageContent items not found'" time="0.205" classname="ApiContentOptimizationContentOptimizationIdPageContentsReplaceMultiReplaceAContiguousRangeOfPageContentSections"/>
+    <testcase name="Payload contains IDs and replacements" time="0.205" classname="ApiContentOptimizationContentOptimizationIdPageContentsReplaceMultiReplaceAContiguousRangeOfPageContentSections"/>
+    <testcase name="Response time is under 1000ms" time="0.205" classname="ApiContentOptimizationContentOptimizationIdPageContentsReplaceMultiReplaceAContiguousRangeOfPageContentSections"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / rewrite-multi / AI-rewrite multiple page content sections" id="1bccf05c-dc64-4b6c-9805-a559adaa7f52" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.242">
+    <testcase name="Status code is 404 Not Found" time="0.242" classname="ApiContentOptimizationContentOptimizationIdPageContentsRewriteMultiAiRewriteMultiplePageContentSections"/>
+    <testcase name="Error detail matches 'PageContent items not found'" time="0.242" classname="ApiContentOptimizationContentOptimizationIdPageContentsRewriteMultiAiRewriteMultiplePageContentSections"/>
+    <testcase name="Request contains AI operation and target ID" time="0.242" classname="ApiContentOptimizationContentOptimizationIdPageContentsRewriteMultiAiRewriteMultiplePageContentSections"/>
+    <testcase name="Response time is stable (&lt;1000ms)" time="0.242" classname="ApiContentOptimizationContentOptimizationIdPageContentsRewriteMultiAiRewriteMultiplePageContentSections"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / List page content sections" id="8da1115f-d278-4b58-83ac-8b09c7ab4dd9" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.183"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / Create a page content section" id="8e1d2ee6-2090-4182-9e07-1d42227c1b48" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.183">
+    <testcase name="Status code is 409 Conflict" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateAPageContentSection">
+      <failure type="AssertionFailure" message="expected 404 to equal 409">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / Create a page content section.]]>
+        <![CDATA[Test description: Status code is 409 Conflict.]]>
+        <![CDATA[Error message: expected 404 to equal 409.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 409
+   at Object.eval sandbox-script.js:1:59).]]>
+      </failure>
+    </testcase>
+    <testcase name="Error detail matches position assignment failure" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateAPageContentSection">
+      <failure type="AssertionFailure" message="expected 'Content optimization not found' to include 'Could not assign a unique position'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / page_contents / Create a page content section.]]>
+        <![CDATA[Test description: Error detail matches position assignment failure.]]>
+        <![CDATA[Error message: expected 'Content optimization not found' to include 'Could not assign a unique position'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Content optimization not found' to include 'Could not assign a unique position'
+   at Object.eval sandbox-script.js:2:59).]]>
+      </failure>
+    </testcase>
+    <testcase name="Check if content_optimization_id is valid" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateAPageContentSection"/>
+    <testcase name="Conflict response received within stable time" time="0.183" classname="ApiContentOptimizationContentOptimizationIdPageContentsCreateAPageContentSection"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / keyword_reasoning / Get keyword scoring reasoning" id="f0416112-3330-407c-82c3-2031cf9698fe" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.181"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / generate_keyword_reasoning / {brief_keyword_id} / Generate AI reasoning for a keyword's score" id="cbd1605c-62d0-47ad-a9c4-f484db4610de" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.180"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / ai_headlines / Get AI-generated headline suggestions" id="bd08172c-cf69-4841-a127-3b1765a9b28c" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.202">
+    <testcase name="Status code is 200 OK" time="0.202" classname="ApiContentOptimizationContentOptimizationIdAiHeadlinesGetAiGeneratedHeadlineSuggestions"/>
+    <testcase name="Response is a valid JSON structure" time="0.202" classname="ApiContentOptimizationContentOptimizationIdAiHeadlinesGetAiGeneratedHeadlineSuggestions"/>
+    <testcase name="If headlines exist, they must have correct SEO fields" time="0.202" classname="ApiContentOptimizationContentOptimizationIdAiHeadlinesGetAiGeneratedHeadlineSuggestions"/>
+    <testcase name="Response time is within optimal range (&lt;1000ms)" time="0.202" classname="ApiContentOptimizationContentOptimizationIdAiHeadlinesGetAiGeneratedHeadlineSuggestions"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / generate_headlines / Generate AI headline suggestions" id="e827e1ab-3b73-4f93-b719-673547feba3a" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="12.120">
+    <testcase name="Status code is 200 OK" time="12.120" classname="ApiContentOptimizationContentOptimizationIdGenerateHeadlinesGenerateAiHeadlineSuggestions"/>
+    <testcase name="Response contains a list of headings" time="12.120" classname="ApiContentOptimizationContentOptimizationIdGenerateHeadlinesGenerateAiHeadlineSuggestions"/>
+    <testcase name="Heading details are complete" time="12.120" classname="ApiContentOptimizationContentOptimizationIdGenerateHeadlinesGenerateAiHeadlineSuggestions"/>
+    <testcase name="AI response received within acceptable time" time="12.120" classname="ApiContentOptimizationContentOptimizationIdGenerateHeadlinesGenerateAiHeadlineSuggestions"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / share / Share a content optimization via email" id="d4f7e95c-7e07-48e5-a0ab-f4e270334477" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.218">
+    <testcase name="Status code is 200 OK" time="0.218" classname="ApiContentOptimizationContentOptimizationIdShareShareAContentOptimizationViaEmail"/>
+    <testcase name="Response echoes the sharing details" time="0.218" classname="ApiContentOptimizationContentOptimizationIdShareShareAContentOptimizationViaEmail"/>
+    <testcase name="Content-Type is application/json" time="0.218" classname="ApiContentOptimizationContentOptimizationIdShareShareAContentOptimizationViaEmail"/>
+    <testcase name="Email trigger response is fast (&lt;800ms)" time="0.218" classname="ApiContentOptimizationContentOptimizationIdShareShareAContentOptimizationViaEmail"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / shared_to / List users a content optimization has been shared with" id="a5454bbc-5b1e-45e1-a91b-11190f025606" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.174"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / resolve / Resolve Comment Thread" id="5b1d42ff-7b17-4bfb-9f80-24c4a5a01b22" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="1" errors="0" time="0.183">
+    <testcase name="Status code is 404 Not Found" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdResolveResolveCommentThread"/>
+    <testcase name="Error detail matches 'Not Found'" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdResolveResolveCommentThread">
+      <failure type="AssertionFailure" message="expected 'Comment thread not found' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / resolve / Resolve Comment Thread.]]>
+        <![CDATA[Test description: Error detail matches 'Not Found'.]]>
+        <![CDATA[Error message: expected 'Comment thread not found' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Comment thread not found' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:66).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request body is valid JSON and contains thread data" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdResolveResolveCommentThread"/>
+    <testcase name="Response time is within optimal limits (&lt;800ms)" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdResolveResolveCommentThread"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / reopen / Reopen Comment Thread" id="eaefc8ed-ad59-42ed-97f4-6b77da438cf7" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="1" errors="0" time="0.184">
+    <testcase name="Status code is 404 Not Found" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdReopenReopenCommentThread"/>
+    <testcase name="Error message is 'Not Found'" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdReopenReopenCommentThread">
+      <failure type="AssertionFailure" message="expected 'Comment thread not found' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / reopen / Reopen Comment Thread.]]>
+        <![CDATA[Test description: Error message is 'Not Found'.]]>
+        <![CDATA[Error message: expected 'Comment thread not found' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Comment thread not found' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:67).]]>
+      </failure>
+    </testcase>
+    <testcase name="Bearer token is present in request" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdReopenReopenCommentThread"/>
+    <testcase name="Response time is stable (&lt;800ms)" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdReopenReopenCommentThread"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Update Comment" id="1e20d232-424d-40a5-a27c-9e89f7cadd94" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.182">
+    <testcase name="Status code is 404 Not Found" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdUpdateComment">
+      <failure type="AssertionFailure" message="expected 422 to equal 404">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Update Comment.]]>
+        <![CDATA[Test description: Status code is 404 Not Found.]]>
+        <![CDATA[Error message: expected 422 to equal 404.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 422 to equal 404
+   at Object.eval sandbox-script.js:1:68).]]>
+      </failure>
+    </testcase>
+    <testcase name="Error detail matches 'Not Found'" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdUpdateComment">
+      <failure type="AssertionFailure" message="expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Update Comment.]]>
+        <![CDATA[Test description: Error detail matches 'Not Found'.]]>
+        <![CDATA[Error message: expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:68).]]>
+      </failure>
+    </testcase>
+    <testcase name="PATCH body is valid JSON" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdUpdateComment"/>
+    <testcase name="Response time is within limits" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdUpdateComment"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Delete Comment" id="4471155f-2de1-4088-af7d-73419b88bb35" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="1" errors="0" time="0.185">
+    <testcase name="Status code is 404 Not Found" time="0.185" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdDeleteComment"/>
+    <testcase name="Error detail matches 'Not Found'" time="0.185" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdDeleteComment">
+      <failure type="AssertionFailure" message="expected 'Comment thread not found' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Delete Comment.]]>
+        <![CDATA[Test description: Error detail matches 'Not Found'.]]>
+        <![CDATA[Error message: expected 'Comment thread not found' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Comment thread not found' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:69).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request targeted correct comment_id" time="0.185" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdDeleteComment"/>
+    <testcase name="Response time is stable" time="0.185" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdDeleteComment"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Create Comment" id="0680388d-a988-4e37-8106-f3d1c2ba339e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.182">
+    <testcase name="Status code is 404 Not Found" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdCreateComment">
+      <failure type="AssertionFailure" message="expected 422 to equal 404">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Create Comment.]]>
+        <![CDATA[Test description: Status code is 404 Not Found.]]>
+        <![CDATA[Error message: expected 422 to equal 404.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 422 to equal 404
+   at Object.eval sandbox-script.js:1:70).]]>
+      </failure>
+    </testcase>
+    <testcase name="Error detail matches 'Not Found'" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdCreateComment">
+      <failure type="AssertionFailure" message="expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / comments / {comment_id} / Create Comment.]]>
+        <![CDATA[Test description: Error detail matches 'Not Found'.]]>
+        <![CDATA[Error message: expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:70).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request body is valid JSON" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdCreateComment"/>
+    <testcase name="Response time is within limits" time="0.182" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCommentsCommentIdCreateComment"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Get Comment Thread" id="5091a52b-2ed8-40c2-b923-36247ca9451f" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.175">
+    <testcase name="Status code is 404 Not Found" time="0.175" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdGetCommentThread">
+      <failure type="AssertionFailure" message="expected 401 to equal 404">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Get Comment Thread.]]>
+        <![CDATA[Test description: Status code is 404 Not Found.]]>
+        <![CDATA[Error message: expected 401 to equal 404.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 401 to equal 404
+   at Object.eval sandbox-script.js:1:71).]]>
+      </failure>
+    </testcase>
+    <testcase name="Error detail matches 'Not Found'" time="0.175" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdGetCommentThread">
+      <failure type="AssertionFailure" message="expected 'Not authenticated' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Get Comment Thread.]]>
+        <![CDATA[Test description: Error detail matches 'Not Found'.]]>
+        <![CDATA[Error message: expected 'Not authenticated' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Not authenticated' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:71).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request targeted correct thread_id" time="0.175" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdGetCommentThread"/>
+    <testcase name="Response time is stable (&lt;800ms)" time="0.175" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdGetCommentThread"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Delete Comment Thread" id="b013eec0-cb5b-4539-84b0-b4542522573c" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.174">
+    <testcase name="Status code is 404 Not Found" time="0.174" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdDeleteCommentThread">
+      <failure type="AssertionFailure" message="expected 401 to equal 404">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Delete Comment Thread.]]>
+        <![CDATA[Test description: Status code is 404 Not Found.]]>
+        <![CDATA[Error message: expected 401 to equal 404.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 401 to equal 404
+   at Object.eval sandbox-script.js:1:72).]]>
+      </failure>
+    </testcase>
+    <testcase name="Error message is 'Not Found'" time="0.174" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdDeleteCommentThread">
+      <failure type="AssertionFailure" message="expected 'Not authenticated' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Delete Comment Thread.]]>
+        <![CDATA[Test description: Error message is 'Not Found'.]]>
+        <![CDATA[Error message: expected 'Not authenticated' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Not authenticated' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:72).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request used specific thread_id" time="0.174" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdDeleteCommentThread"/>
+    <testcase name="Response time is optimal (&lt;800ms)" time="0.174" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdDeleteCommentThread"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / List Comment Threads" id="0a97e66c-4dd9-4446-b25f-c6f7454a9b48" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.398">
+    <testcase name="Status code is 200 OK" time="0.398" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdListCommentThreads"/>
+    <testcase name="Response contains a list of comment threads" time="0.398" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdListCommentThreads"/>
+    <testcase name="Request body is valid JSON" time="0.398" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdListCommentThreads"/>
+    <testcase name="Response received within acceptable timeframe" time="0.398" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdListCommentThreads"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Create Comment Thread" id="e8e2b19e-46a1-4499-a051-43a15617c2d0" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.184">
+    <testcase name="Status code is 404 Not Found" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCreateCommentThread">
+      <failure type="AssertionFailure" message="expected 422 to equal 404">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Create Comment Thread.]]>
+        <![CDATA[Test description: Status code is 404 Not Found.]]>
+        <![CDATA[Error message: expected 422 to equal 404.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 422 to equal 404
+   at Object.eval sandbox-script.js:1:74).]]>
+      </failure>
+    </testcase>
+    <testcase name="Error message is 'Not Found'" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCreateCommentThread">
+      <failure type="AssertionFailure" message="expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / comment-threads / {thread_id} / Create Comment Thread.]]>
+        <![CDATA[Test description: Error message is 'Not Found'.]]>
+        <![CDATA[Error message: expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected [ { type: 'missing', …(3) }, …(1) ] to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:74).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request body contains required fields" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCreateCommentThread"/>
+    <testcase name="Response time is within acceptable limits" time="0.184" classname="ApiContentOptimizationContentOptimizationIdCommentThreadsThreadIdCreateCommentThread"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / Get a content optimization" id="cef906bf-7355-4ec4-ad77-9d7b675d1036" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.198"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / Update a content optimization" id="2aef6dbc-342f-4eda-af8f-fa364d40059a" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.207"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / Delete a content optimization" id="10b2d983-430f-4d93-93d3-cfe9ea8cbc60" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="1" errors="0" time="0.181">
+    <testcase name="Status code is 404 Not Found" time="0.181" classname="ApiContentOptimizationContentOptimizationIdDeleteAContentOptimization"/>
+    <testcase name="Error message matches 'Content optimization not found'" time="0.181" classname="ApiContentOptimizationContentOptimizationIdDeleteAContentOptimization"/>
+    <testcase name="Validation of target ID in path" time="0.181" classname="ApiContentOptimizationContentOptimizationIdDeleteAContentOptimization">
+      <failure type="AssertionFailure" message="expected [ 'api', 'v1', 'seo', …(2) ] to include '323'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / Delete a content optimization.]]>
+        <![CDATA[Test description: Validation of target ID in path.]]>
+        <![CDATA[Error message: expected [ 'api', 'v1', 'seo', …(2) ] to include '323'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected [ 'api', 'v1', 'seo', …(2) ] to include '323'
+   at Object.eval sandbox-script.js:3:77).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is under 800ms" time="0.181" classname="ApiContentOptimizationContentOptimizationIdDeleteAContentOptimization"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / List content optimizations" id="868a031c-8f32-41ef-aa3b-bc9386038a53" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.190"/>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / Create a content optimization" id="c942e840-012a-4f61-8f84-b3918596ad63" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.183">
+    <testcase name="Status code is 201 Created or 404 Not Found" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateAContentOptimization"/>
+    <testcase name="404 Error: Brief relationship not found" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateAContentOptimization"/>
+    <testcase name="Request matches the full data model" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateAContentOptimization"/>
+    <testcase name="Response time is stable (&lt;1500ms)" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateAContentOptimization"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / Create aCO without brief " id="1c405f07-1e00-4c1e-adca-d52a398ea692" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.183">
+    <testcase name="Status code is 201 (Created) or 400-level error" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithoutBrief">
+      <failure type="AssertionFailure" message="expected 404 to be one of [ 201, 400, 422 ]">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / Create aCO without brief .]]>
+        <![CDATA[Test description: Status code is 201 (Created) or 400-level error.]]>
+        <![CDATA[Error message: expected 404 to be one of [ 201, 400, 422 ].]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to be one of [ 201, 400, 422 ]
+   at Object.eval sandbox-script.js:1:80).]]>
+      </failure>
+    </testcase>
+    <testcase name="Error detail matches 'Completed Briefs' requirement" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithoutBrief">
+      <failure type="AssertionFailure" message="expected 'Brief not found' to equal 'Content Optimization can only be crea…'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / CONTENT OPTIMIZATION / content_optimization_id / Create aCO without brief .]]>
+        <![CDATA[Test description: Error detail matches 'Completed Briefs' requirement.]]>
+        <![CDATA[Error message: expected 'Brief not found' to equal 'Content Optimization can only be crea…'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Brief not found' to equal 'Content Optimization can only be crea…'
+   at Object.eval sandbox-script.js:2:80).]]>
+      </failure>
+    </testcase>
+    <testcase name="Payload follows Front-end pattern (project_id is null)" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithoutBrief"/>
+    <testcase name="Business rule processed within 1500ms" time="0.183" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithoutBrief"/>
+  </testsuite>
+  <testsuite name="api / CONTENT OPTIMIZATION / content_optimization_id / Create aCO with brief" id="69e18cb2-0a1f-498a-b1fa-6de1e563a307" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.191">
+    <testcase name="Status code is 201 (Created) or 400-level error" time="0.191" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithBrief"/>
+    <testcase name="Error detail matches 'Completed Briefs' requirement" time="0.191" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithBrief"/>
+    <testcase name="Payload follows Front-end pattern (project_id is null)" time="0.191" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithBrief"/>
+    <testcase name="Business rule processed within 1500ms" time="0.191" classname="ApiContentOptimizationContentOptimizationIdCreateACoWithBrief"/>
+  </testsuite>
+  <testsuite name="api / SEO / comments / {comment_id} / Update Comment" id="bfea6581-6517-4e46-9ee9-7843b5de9100" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="2" errors="0" time="0.177">
+    <testcase name="Status code is 404 (Expected for Mock ID)" time="0.177" classname="ApiSeoCommentsCommentIdUpdateComment">
+      <failure type="AssertionFailure" message="expected response to have status code 404 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / comments / {comment_id} / Update Comment.]]>
+        <![CDATA[Test description: Status code is 404 (Expected for Mock ID).]]>
+        <![CDATA[Error message: expected response to have status code 404 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 404 but got 401
+   at Object.eval sandbox-script.js:1:82).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response body contains 'Not Found' detail" time="0.177" classname="ApiSeoCommentsCommentIdUpdateComment">
+      <failure type="AssertionFailure" message="expected 'Not authenticated' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / comments / {comment_id} / Update Comment.]]>
+        <![CDATA[Test description: Response body contains 'Not Found' detail.]]>
+        <![CDATA[Error message: expected 'Not authenticated' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Not authenticated' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:82).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response is in JSON format" time="0.177" classname="ApiSeoCommentsCommentIdUpdateComment"/>
+  </testsuite>
+  <testsuite name="api / SEO / comments / {comment_id} / Delete Comment" id="a8960794-bc3e-4104-b5c8-95b1b4061be9" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="2" errors="0" time="0.179">
+    <testcase name="Status code is 404 (Resource not found for deletion)" time="0.179" classname="ApiSeoCommentsCommentIdDeleteComment">
+      <failure type="AssertionFailure" message="expected response to have status code 404 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / comments / {comment_id} / Delete Comment.]]>
+        <![CDATA[Test description: Status code is 404 (Resource not found for deletion).]]>
+        <![CDATA[Error message: expected response to have status code 404 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 404 but got 401
+   at Object.eval sandbox-script.js:1:83).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response contains standard 'Not Found' detail" time="0.179" classname="ApiSeoCommentsCommentIdDeleteComment">
+      <failure type="AssertionFailure" message="expected 'Not authenticated' to equal 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / comments / {comment_id} / Delete Comment.]]>
+        <![CDATA[Test description: Response contains standard 'Not Found' detail.]]>
+        <![CDATA[Error message: expected 'Not authenticated' to equal 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Not authenticated' to equal 'Not Found'
+   at Object.eval sandbox-script.js:2:83).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response is a concise JSON object" time="0.179" classname="ApiSeoCommentsCommentIdDeleteComment"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / process / Process brief" id="3710a5e9-4611-405f-82b8-50e8693fbaae" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="1" errors="0" time="0.278">
+    <testcase name="Status code is 200 OK" time="0.278" classname="ApiSeoBriefsBriefIdProcessProcessBrief"/>
+    <testcase name="Response matches the requested Brief ID: 37" time="0.278" classname="ApiSeoBriefsBriefIdProcessProcessBrief"/>
+    <testcase name="Brief object contains active state and valid metadata" time="0.278" classname="ApiSeoBriefsBriefIdProcessProcessBrief">
+      <failure type="AssertionFailure" message="expected null to exist">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / process / Process brief.]]>
+        <![CDATA[Test description: Brief object contains active state and valid metadata.]]>
+        <![CDATA[Error message: expected null to exist.]]>
+        <![CDATA[Stacktrace: AssertionError: expected null to exist
+   at Object.eval sandbox-script.js:3:84).]]>
+      </failure>
+    </testcase>
+    <testcase name="Brief status is in a valid state" time="0.278" classname="ApiSeoBriefsBriefIdProcessProcessBrief"/>
+    <testcase name="Processing response time is acceptable (&lt;2s)" time="0.278" classname="ApiSeoBriefsBriefIdProcessProcessBrief"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / metadata / Get brief metadata" id="f270bc0f-6bb7-40ce-81cf-f7ea17cc47a0" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.191">
+    <testcase name="Status code is 200 OK" time="0.191" classname="ApiSeoBriefsBriefIdMetadataGetBriefMetadata"/>
+    <testcase name="Metadata belongs to Brief ID: 37" time="0.191" classname="ApiSeoBriefsBriefIdMetadataGetBriefMetadata"/>
+    <testcase name="Response contains task status and content analysis" time="0.191" classname="ApiSeoBriefsBriefIdMetadataGetBriefMetadata"/>
+    <testcase name="SERP data and timestamps are present" time="0.191" classname="ApiSeoBriefsBriefIdMetadataGetBriefMetadata"/>
+    <testcase name="Response time is within optimal range (&lt;900ms)" time="0.191" classname="ApiSeoBriefsBriefIdMetadataGetBriefMetadata"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / metadata / Update brief metadata" id="56396497-4771-47ee-bf64-d3def3a93aed" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.205">
+    <testcase name="Status code is 200 OK" time="0.205" classname="ApiSeoBriefsBriefIdMetadataUpdateBriefMetadata"/>
+    <testcase name="Update was successful for Brief ID: 37" time="0.205" classname="ApiSeoBriefsBriefIdMetadataUpdateBriefMetadata"/>
+    <testcase name="Metadata object contains updated task and date structure" time="0.205" classname="ApiSeoBriefsBriefIdMetadataUpdateBriefMetadata"/>
+    <testcase name="Update response time is efficient" time="0.205" classname="ApiSeoBriefsBriefIdMetadataUpdateBriefMetadata"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / overview / Get brief overview" id="a52cc040-d1c3-4b80-9d25-931b959a1996" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="1" errors="0" time="0.191">
+    <testcase name="Status code is 200 OK" time="0.191" classname="ApiSeoBriefsBriefIdOverviewGetBriefOverview"/>
+    <testcase name="Overview retrieved for Brief ID: 37" time="0.191" classname="ApiSeoBriefsBriefIdOverviewGetBriefOverview"/>
+    <testcase name="Overview contains valid SEO data and section text" time="0.191" classname="ApiSeoBriefsBriefIdOverviewGetBriefOverview">
+      <failure type="AssertionFailure" message="expected null to be a number">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / overview / Get brief overview.]]>
+        <![CDATA[Test description: Overview contains valid SEO data and section text.]]>
+        <![CDATA[Error message: expected null to be a number.]]>
+        <![CDATA[Stacktrace: AssertionError: expected null to be a number
+   at Object.eval sandbox-script.js:3:87).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is stable (&lt;800ms)" time="0.191" classname="ApiSeoBriefsBriefIdOverviewGetBriefOverview"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / performance / Get brief performance" id="b122e77a-9cf4-4b59-8093-d2ef8cddb436" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.194">
+    <testcase name="Performance data belongs to Brief ID: 37" time="0.194" classname="ApiSeoBriefsBriefIdPerformanceGetBriefPerformance"/>
+    <testcase name="Response contains historical metrics" time="0.194" classname="ApiSeoBriefsBriefIdPerformanceGetBriefPerformance"/>
+    <testcase name="Response received within acceptable time" time="0.194" classname="ApiSeoBriefsBriefIdPerformanceGetBriefPerformance"/>
+    <testcase name="Status code is 200 OK" time="0.194" classname="ApiSeoBriefsBriefIdPerformanceGetBriefPerformance"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / keyword_analysis / preview / Preview keyword scoring" id="5a6be12d-a7e9-4aae-9e09-8fc5a313d51e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="1.360">
+    <testcase name="Status code is 200 OK" time="1.360" classname="ApiSeoBriefsBriefIdKeywordAnalysisPreviewPreviewKeywordScoring"/>
+    <testcase name="Keyword scoring calculated for Brief ID: 37" time="1.360" classname="ApiSeoBriefsBriefIdKeywordAnalysisPreviewPreviewKeywordScoring"/>
+    <testcase name="Response contains competitor keyword suggestions" time="1.360" classname="ApiSeoBriefsBriefIdKeywordAnalysisPreviewPreviewKeywordScoring"/>
+    <testcase name="Response received within processing limit (&lt;2s)" time="1.360" classname="ApiSeoBriefsBriefIdKeywordAnalysisPreviewPreviewKeywordScoring"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / keyword_analysis / Get keyword analysis" id="2566228c-6b41-4be7-82b7-da36fdad6658" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.635">
+    <testcase name="Status code is 200 OK" time="0.635" classname="ApiSeoBriefsBriefIdKeywordAnalysisGetKeywordAnalysis"/>
+    <testcase name="Resource ID Integrity: 37" time="0.635" classname="ApiSeoBriefsBriefIdKeywordAnalysisGetKeywordAnalysis"/>
+    <testcase name="Response contains required technical schema" time="0.635" classname="ApiSeoBriefsBriefIdKeywordAnalysisGetKeywordAnalysis"/>
+    <testcase name="Response time is optimized for data volume" time="0.635" classname="ApiSeoBriefsBriefIdKeywordAnalysisGetKeywordAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / competitor_analysis / Get competitor analysis" id="7426787b-5e0a-4658-bd1f-bbefd7fca23e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.404">
+    <testcase name="Status code is 200 OK" time="0.404" classname="ApiSeoBriefsBriefIdCompetitorAnalysisGetCompetitorAnalysis"/>
+    <testcase name="Data integrity for ID: 37" time="0.404" classname="ApiSeoBriefsBriefIdCompetitorAnalysisGetCompetitorAnalysis"/>
+    <testcase name="Response contains required analysis structure" time="0.404" classname="ApiSeoBriefsBriefIdCompetitorAnalysisGetCompetitorAnalysis"/>
+    <testcase name="Response time is optimized for data volume" time="0.404" classname="ApiSeoBriefsBriefIdCompetitorAnalysisGetCompetitorAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / seo_structure / Get SEO structure" id="c8b04fee-5c39-4469-96e2-df649dc1b7b3" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.198">
+    <testcase name="Status code is 200 OK" time="0.198" classname="ApiSeoBriefsBriefIdSeoStructureGetSeoStructure"/>
+    <testcase name="SEO Structure validated for ID: 37" time="0.198" classname="ApiSeoBriefsBriefIdSeoStructureGetSeoStructure"/>
+    <testcase name="Response contains valid headline hierarchy" time="0.198" classname="ApiSeoBriefsBriefIdSeoStructureGetSeoStructure"/>
+    <testcase name="Response time is optimized for structure analysis" time="0.198" classname="ApiSeoBriefsBriefIdSeoStructureGetSeoStructure"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / content_analysis / Get brief content analysis" id="a8a2857d-369f-46c8-b1a9-e67aa2d81fb8" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.188">
+    <testcase name="Status code is 200 OK" time="0.188" classname="ApiSeoBriefsBriefIdContentAnalysisGetBriefContentAnalysis"/>
+    <testcase name="Content analysis verified for ID: 37" time="0.188" classname="ApiSeoBriefsBriefIdContentAnalysisGetBriefContentAnalysis"/>
+    <testcase name="Response includes content metrics and gap analysis" time="0.188" classname="ApiSeoBriefsBriefIdContentAnalysisGetBriefContentAnalysis"/>
+    <testcase name="Response time is optimized for analysis complexity" time="0.188" classname="ApiSeoBriefsBriefIdContentAnalysisGetBriefContentAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / section_text / Update brief section text" id="d26680e8-e8f1-406c-bd54-28a46e6c802e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.189">
+    <testcase name="Status code is 200 OK" time="0.189" classname="ApiSeoBriefsBriefIdSectionTextUpdateBriefSectionText"/>
+    <testcase name="Update triggered for Brief ID: 37" time="0.189" classname="ApiSeoBriefsBriefIdSectionTextUpdateBriefSectionText"/>
+    <testcase name="Server acknowledged update parameters" time="0.189" classname="ApiSeoBriefsBriefIdSectionTextUpdateBriefSectionText"/>
+    <testcase name="Update operation completed within 1 second" time="0.189" classname="ApiSeoBriefsBriefIdSectionTextUpdateBriefSectionText"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / section_display / Update brief section display status" id="6058b749-36e0-4cc5-92ed-c062e778a3f1" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.190">
+    <testcase name="Status code is 200 OK" time="0.190" classname="ApiSeoBriefsBriefIdSectionDisplayUpdateBriefSectionDisplayStatus"/>
+    <testcase name="Display status updated for Brief ID: 37" time="0.190" classname="ApiSeoBriefsBriefIdSectionDisplayUpdateBriefSectionDisplayStatus"/>
+    <testcase name="Operation correctly targeted section: string" time="0.190" classname="ApiSeoBriefsBriefIdSectionDisplayUpdateBriefSectionDisplayStatus"/>
+    <testcase name="Response time is within acceptable range" time="0.190" classname="ApiSeoBriefsBriefIdSectionDisplayUpdateBriefSectionDisplayStatus"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / section_heading / Update brief section heading" id="51cbe8ad-c094-4464-98c9-2c76124ea5a1" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.191">
+    <testcase name="Status code is 200 OK" time="0.191" classname="ApiSeoBriefsBriefIdSectionHeadingUpdateBriefSectionHeading"/>
+    <testcase name="Heading update validated for Brief ID: 37" time="0.191" classname="ApiSeoBriefsBriefIdSectionHeadingUpdateBriefSectionHeading"/>
+    <testcase name="Server acknowledged update for heading: update2" time="0.191" classname="ApiSeoBriefsBriefIdSectionHeadingUpdateBriefSectionHeading"/>
+    <testcase name="Heading update response time is efficient" time="0.191" classname="ApiSeoBriefsBriefIdSectionHeadingUpdateBriefSectionHeading"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / keyword_placements / Create keyword placement" id="081de9e9-c60e-44db-9396-6bc66f709556" timestamp="2026-04-01T20:23:16.702Z" tests="6" failures="5" errors="0" time="0.190">
+    <testcase name="Status code is 200 OK" time="0.190" classname="ApiSeoBriefsBriefIdKeywordPlacementsCreateKeywordPlacement">
+      <failure type="AssertionFailure" message="expected 404 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / keyword_placements / Create keyword placement.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 404 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 200
+   at Object.eval sandbox-script.js:1:97).]]>
+      </failure>
+    </testcase>
+    <testcase name="API generated a new unique placement_id" time="0.190" classname="ApiSeoBriefsBriefIdKeywordPlacementsCreateKeywordPlacement">
+      <failure type="AssertionFailure" message="expected undefined to exist">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / keyword_placements / Create keyword placement.]]>
+        <![CDATA[Test description: API generated a new unique placement_id.]]>
+        <![CDATA[Error message: expected undefined to exist.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to exist
+   at Object.eval sandbox-script.js:2:97).]]>
+      </failure>
+    </testcase>
+    <testcase name="Payload Verification - Field 'heading_id' was saved correctly" time="0.190" classname="ApiSeoBriefsBriefIdKeywordPlacementsCreateKeywordPlacement">
+      <failure type="AssertionFailure" message="expected undefined to deeply equal 4075">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / keyword_placements / Create keyword placement.]]>
+        <![CDATA[Test description: Payload Verification - Field 'heading_id' was saved correctly.]]>
+        <![CDATA[Error message: expected undefined to deeply equal 4075.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to deeply equal 4075
+   at Object.eval sandbox-script.js:3:97).]]>
+      </failure>
+    </testcase>
+    <testcase name="Payload Verification - Field 'keyword_data_id' was saved correctly" time="0.190" classname="ApiSeoBriefsBriefIdKeywordPlacementsCreateKeywordPlacement">
+      <failure type="AssertionFailure" message="expected undefined to deeply equal 117124">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / keyword_placements / Create keyword placement.]]>
+        <![CDATA[Test description: Payload Verification - Field 'keyword_data_id' was saved correctly.]]>
+        <![CDATA[Error message: expected undefined to deeply equal 117124.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to deeply equal 117124
+   at Object.eval sandbox-script.js:4:97).]]>
+      </failure>
+    </testcase>
+    <testcase name="Payload Verification - Field 'manual' was saved correctly" time="0.190" classname="ApiSeoBriefsBriefIdKeywordPlacementsCreateKeywordPlacement">
+      <failure type="AssertionFailure" message="expected undefined to deeply equal true">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / keyword_placements / Create keyword placement.]]>
+        <![CDATA[Test description: Payload Verification - Field 'manual' was saved correctly.]]>
+        <![CDATA[Error message: expected undefined to deeply equal true.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to deeply equal true
+   at Object.eval sandbox-script.js:5:97).]]>
+      </failure>
+    </testcase>
+    <testcase name="Creation operation is highly efficient (&lt;1s)" time="0.190" classname="ApiSeoBriefsBriefIdKeywordPlacementsCreateKeywordPlacement"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / recalculate_placements / Recalculate keyword placements" id="c1f3eb7a-a8d3-4319-8bed-36aec6fad62e" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.265">
+    <testcase name="Status code is 200 OK" time="0.265" classname="ApiSeoBriefsBriefIdRecalculatePlacementsRecalculateKeywordPlacements"/>
+    <testcase name="Recalculation triggered for Brief ID: 37" time="0.265" classname="ApiSeoBriefsBriefIdRecalculatePlacementsRecalculateKeywordPlacements"/>
+    <testcase name="Response includes a valid job_id tied to the current brief" time="0.265" classname="ApiSeoBriefsBriefIdRecalculatePlacementsRecalculateKeywordPlacements"/>
+    <testcase name="Trigger response time is efficient (&lt;1.5s)" time="0.265" classname="ApiSeoBriefsBriefIdRecalculatePlacementsRecalculateKeywordPlacements"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / processing-status / Get brief processing status" id="8c400a52-14ac-4d8d-8635-2ae5b9c89361" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.197">
+    <testcase name="Status code is 200 OK" time="0.197" classname="ApiSeoBriefsBriefIdProcessingStatusGetBriefProcessingStatus"/>
+    <testcase name="Processing status matches requested Brief ID: 37" time="0.197" classname="ApiSeoBriefsBriefIdProcessingStatusGetBriefProcessingStatus"/>
+    <testcase name="Response contains valid processing metrics and logical state" time="0.197" classname="ApiSeoBriefsBriefIdProcessingStatusGetBriefProcessingStatus"/>
+    <testcase name="Status fetch is highly responsive (&lt;800ms)" time="0.197" classname="ApiSeoBriefsBriefIdProcessingStatusGetBriefProcessingStatus"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / attach_missing_sections / Attach missing sections to brief" id="13ae6613-dd52-4068-9b2c-2dc403ff6cc8" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.192">
+    <testcase name="Status code is 200 OK" time="0.192" classname="ApiSeoBriefsBriefIdAttachMissingSectionsAttachMissingSectionsToBrief"/>
+    <testcase name="Background task triggered for Brief ID: 37" time="0.192" classname="ApiSeoBriefsBriefIdAttachMissingSectionsAttachMissingSectionsToBrief"/>
+    <testcase name="Trigger response time is highly efficient (&lt;1s)" time="0.192" classname="ApiSeoBriefsBriefIdAttachMissingSectionsAttachMissingSectionsToBrief"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / refresh_performance / Refresh brief performance metrics" id="0fc801f7-3499-4d9f-b161-cf67bc69f659" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.198">
+    <testcase name="Status code is 200 OK" time="0.198" classname="ApiSeoBriefsBriefIdRefreshPerformanceRefreshBriefPerformanceMetrics"/>
+    <testcase name="Refresh initiated for Brief ID: 37" time="0.198" classname="ApiSeoBriefsBriefIdRefreshPerformanceRefreshBriefPerformanceMetrics"/>
+    <testcase name="Response confirms refresh status and valid job_id" time="0.198" classname="ApiSeoBriefsBriefIdRefreshPerformanceRefreshBriefPerformanceMetrics"/>
+    <testcase name="Trigger response time is extremely fast (&lt;800ms)" time="0.198" classname="ApiSeoBriefsBriefIdRefreshPerformanceRefreshBriefPerformanceMetrics"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / process-section / Process a specific brief section" id="9de4fb7c-3737-476e-9850-7495f57bd13b" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.192">
+    <testcase name="Status code is 200 OK" time="0.192" classname="ApiSeoBriefsBriefIdProcessSectionProcessASpecificBriefSection"/>
+    <testcase name="Processing triggered -> Brief: 37 | Section: content_analysis" time="0.192" classname="ApiSeoBriefsBriefIdProcessSectionProcessASpecificBriefSection"/>
+    <testcase name="Background job_id dynamically matches request parameters" time="0.192" classname="ApiSeoBriefsBriefIdProcessSectionProcessASpecificBriefSection"/>
+    <testcase name="Trigger operation is highly responsive (&lt;800ms)" time="0.192" classname="ApiSeoBriefsBriefIdProcessSectionProcessASpecificBriefSection"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / add_keywords / Add keywords to brief" id="47fae3d9-5349-49a5-83d5-0ef1b7bcd6ff" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="3" errors="0" time="0.203">
+    <testcase name="Status code is 200 OK" time="0.203" classname="ApiSeoBriefsBriefIdAddKeywordsAddKeywordsToBrief">
+      <failure type="AssertionFailure" message="expected 500 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / add_keywords / Add keywords to brief.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 500 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 500 to equal 200
+   at Object.eval sandbox-script.js:1:103).]]>
+      </failure>
+    </testcase>
+    <testcase name="Keyword addition and analysis triggered for Brief ID: 37" time="0.203" classname="ApiSeoBriefsBriefIdAddKeywordsAddKeywordsToBrief">
+      <failure type="AssertionFailure" message="expected undefined to equal 'success'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / add_keywords / Add keywords to brief.]]>
+        <![CDATA[Test description: Keyword addition and analysis triggered for Brief ID: 37.]]>
+        <![CDATA[Error message: expected undefined to equal 'success'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to equal 'success'
+   at Object.eval sandbox-script.js:2:103).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response includes the enriched keywords array" time="0.203" classname="ApiSeoBriefsBriefIdAddKeywordsAddKeywordsToBrief">
+      <failure type="AssertionFailure" message="expected undefined to exist">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / add_keywords / Add keywords to brief.]]>
+        <![CDATA[Test description: Response includes the enriched keywords array.]]>
+        <![CDATA[Error message: expected undefined to exist.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to exist
+   at Object.eval sandbox-script.js:3:103).]]>
+      </failure>
+    </testcase>
+    <testcase name="Update operation is highly efficient (&lt;1s)" time="0.203" classname="ApiSeoBriefsBriefIdAddKeywordsAddKeywordsToBrief"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / get_keywords_by_ids / Get keywords by IDs" id="49b9dbc3-8ce2-4c94-9b74-7ca26a9bf8a2" timestamp="2026-04-01T20:23:16.702Z" tests="6" failures="2" errors="0" time="0.196">
+    <testcase name="Status code is 200 OK" time="0.196" classname="ApiSeoBriefsBriefIdGetKeywordsByIdsGetKeywordsByIDs"/>
+    <testcase name="Response is an array of keywords" time="0.196" classname="ApiSeoBriefsBriefIdGetKeywordsByIdsGetKeywordsByIDs"/>
+    <testcase name="Returned array size matches requested count (1)" time="0.196" classname="ApiSeoBriefsBriefIdGetKeywordsByIdsGetKeywordsByIDs">
+      <failure type="AssertionFailure" message="expected +0 to equal 1">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / get_keywords_by_ids / Get keywords by IDs.]]>
+        <![CDATA[Test description: Returned array size matches requested count (1).]]>
+        <![CDATA[Error message: expected +0 to equal 1.]]>
+        <![CDATA[Stacktrace: AssertionError: expected +0 to equal 1
+   at Object.eval sandbox-script.js:3:104).]]>
+      </failure>
+    </testcase>
+    <testcase name="All requested IDs are perfectly matched in the response" time="0.196" classname="ApiSeoBriefsBriefIdGetKeywordsByIdsGetKeywordsByIDs">
+      <failure type="AssertionFailure" message="expected [] to include 116576">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / get_keywords_by_ids / Get keywords by IDs.]]>
+        <![CDATA[Test description: All requested IDs are perfectly matched in the response.]]>
+        <![CDATA[Error message: expected [] to include 116576.]]>
+        <![CDATA[Stacktrace: AssertionError: expected [] to include 116576
+   at Object.eval sandbox-script.js:4:104).]]>
+      </failure>
+    </testcase>
+    <testcase name="Keyword objects contain valid schema (keyword, volume, id)" time="0.196" classname="ApiSeoBriefsBriefIdGetKeywordsByIdsGetKeywordsByIDs"/>
+    <testcase name="Data fetch is highly efficient (&lt;800ms)" time="0.196" classname="ApiSeoBriefsBriefIdGetKeywordsByIdsGetKeywordsByIDs"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / keyword_reasoning / Get keyword reasoning" id="0f5246d7-79c8-4a90-83fe-4f042f4f7675" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.241">
+    <testcase name="Status code is 200 OK" time="0.241" classname="ApiSeoBriefsBriefIdKeywordReasoningGetKeywordReasoning">
+      <failure type="AssertionFailure" message="expected 404 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / keyword_reasoning / Get keyword reasoning.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 404 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 200
+   at Object.eval sandbox-script.js:1:105).]]>
+      </failure>
+    </testcase>
+    <testcase name="Reasoning data retrieved for Brief: 37 | Keyword: 116576" time="0.241" classname="ApiSeoBriefsBriefIdKeywordReasoningGetKeywordReasoning"/>
+    <testcase name="Reasoning object contains valid categories and text explanations" time="0.241" classname="ApiSeoBriefsBriefIdKeywordReasoningGetKeywordReasoning">
+      <failure type="AssertionFailure" message="Missing 'Opportunity' reasoning category: expected false to be true">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / keyword_reasoning / Get keyword reasoning.]]>
+        <![CDATA[Test description: Reasoning object contains valid categories and text explanations.]]>
+        <![CDATA[Error message: Missing 'Opportunity' reasoning category: expected false to be true.]]>
+        <![CDATA[Stacktrace: AssertionError: Missing 'Opportunity' reasoning category: expected false to be true
+   at Object.eval sandbox-script.js:3:105).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time accommodates heavy reasoning generation (&lt;5s)" time="0.241" classname="ApiSeoBriefsBriefIdKeywordReasoningGetKeywordReasoning"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / generate_keyword_reasoning / Generate keyword reasoning" id="0f7dc55f-6e2d-49d6-a42f-a969c0ac2005" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.190">
+    <testcase name="Status code is 200 OK" time="0.190" classname="ApiSeoBriefsBriefIdGenerateKeywordReasoningGenerateKeywordReasoning">
+      <failure type="AssertionFailure" message="expected 404 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / generate_keyword_reasoning / Generate keyword reasoning.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 404 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 200
+   at Object.eval sandbox-script.js:1:106).]]>
+      </failure>
+    </testcase>
+    <testcase name="Reasoning generated for Brief: 37 | Keyword: 116576" time="0.190" classname="ApiSeoBriefsBriefIdGenerateKeywordReasoningGenerateKeywordReasoning"/>
+    <testcase name="Generated reasoning contains valid Opportunity and Rankability categories" time="0.190" classname="ApiSeoBriefsBriefIdGenerateKeywordReasoningGenerateKeywordReasoning">
+      <failure type="AssertionFailure" message="Generation failed to include 'Opportunity' metrics: expected false to be true">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / generate_keyword_reasoning / Generate keyword reasoning.]]>
+        <![CDATA[Test description: Generated reasoning contains valid Opportunity and Rankability categories.]]>
+        <![CDATA[Error message: Generation failed to include 'Opportunity' metrics: expected false to be true.]]>
+        <![CDATA[Stacktrace: AssertionError: Generation failed to include 'Opportunity' metrics: expected false to be true
+   at Object.eval sandbox-script.js:3:106).]]>
+      </failure>
+    </testcase>
+    <testcase name="Live generation response time is within acceptable limits (&lt;5s)" time="0.190" classname="ApiSeoBriefsBriefIdGenerateKeywordReasoningGenerateKeywordReasoning"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / Get brief by ID" id="4278bd44-a7cc-413d-be53-2d44b217d5c9" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.192">
+    <testcase name="Status code is 200 OK" time="0.192" classname="ApiSeoBriefsBriefIdGetBriefById"/>
+    <testcase name="Retrieved core data for Brief ID: 37" time="0.192" classname="ApiSeoBriefsBriefIdGetBriefById"/>
+    <testcase name="Resource contains valid ISO 8601 timestamps and lifecycle metadata" time="0.192" classname="ApiSeoBriefsBriefIdGetBriefById"/>
+    <testcase name="Core fetch operation is highly efficient (&lt;900ms)" time="0.192" classname="ApiSeoBriefsBriefIdGetBriefById"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / Update brief" id="6102a22b-ed5f-465c-8ab4-4f3527c49c20" timestamp="2026-04-01T20:23:16.702Z" tests="14" failures="2" errors="0" time="0.202">
+    <testcase name="Status code is 200 OK" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Update confirmed for Brief ID: 36" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'country' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief">
+      <failure type="AssertionFailure" message="expected 'DE' to deeply equal 'de'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / Update brief.]]>
+        <![CDATA[Test description: Verified update: Field 'country' matches requested value.]]>
+        <![CDATA[Error message: expected 'DE' to deeply equal 'de'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'DE' to deeply equal 'de'
+   at Object.eval sandbox-script.js:3:108).]]>
+      </failure>
+    </testcase>
+    <testcase name="Verified update: Field 'description' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'display' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'focus_keyword' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'language' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'priority' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'project_id' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'status' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'tenant_id' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'title' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+    <testcase name="Verified update: Field 'url' matches requested value" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief">
+      <failure type="AssertionFailure" message="expected null to deeply equal 'https://example.com/products/insurance'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {brief_id} / Update brief.]]>
+        <![CDATA[Test description: Verified update: Field 'url' matches requested value.]]>
+        <![CDATA[Error message: expected null to deeply equal 'https://example.com/products/insurance'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected null to deeply equal 'https://example.com/products/insurance'
+   at Object.eval sandbox-script.js:13:108).]]>
+      </failure>
+    </testcase>
+    <testcase name="Update operation is highly efficient (&lt;1s)" time="0.202" classname="ApiSeoBriefsBriefIdUpdateBrief"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {brief_id} / Delete brief" id="59eecbb0-c019-496e-a19b-30753ef18494" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.184">
+    <testcase name="Status code is 204 (Deleted) or 404 (Not Found)" time="0.184" classname="ApiSeoBriefsBriefIdDeleteBrief"/>
+    <testcase name="Brief ID: 214 was not found (Already deleted)" time="0.184" classname="ApiSeoBriefsBriefIdDeleteBrief"/>
+    <testcase name="Operation is efficient (&lt;1200ms)" time="0.184" classname="ApiSeoBriefsBriefIdDeleteBrief"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / keyword_placements / {placement_id} / Delete keyword placement" id="41628f2d-356d-4562-9f0a-e5a28aae8268" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.182">
+    <testcase name="Status code is 204 No Content" time="0.182" classname="ApiSeoBriefsKeywordPlacementsPlacementIdDeleteKeywordPlacement">
+      <failure type="AssertionFailure" message="expected 404 to equal 204">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / keyword_placements / {placement_id} / Delete keyword placement.]]>
+        <![CDATA[Test description: Status code is 204 No Content.]]>
+        <![CDATA[Error message: expected 404 to equal 204.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 204
+   at Object.eval sandbox-script.js:1:110).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response body is empty" time="0.182" classname="ApiSeoBriefsKeywordPlacementsPlacementIdDeleteKeywordPlacement">
+      <failure type="AssertionFailure" message="expected '{&quot;detail&quot;:&quot;Placement not found&quot;}' to be empty">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / keyword_placements / {placement_id} / Delete keyword placement.]]>
+        <![CDATA[Test description: Response body is empty.]]>
+        <![CDATA[Error message: expected '{"detail":"Placement not found"}' to be empty.]]>
+        <![CDATA[Stacktrace: AssertionError: expected '{"detail":"Placement not found"}' to be empty
+   at Object.eval sandbox-script.js:2:110).]]>
+      </failure>
+    </testcase>
+    <testcase name="Targeted the correct dynamic placement_id" time="0.182" classname="ApiSeoBriefsKeywordPlacementsPlacementIdDeleteKeywordPlacement"/>
+    <testcase name="Response time is stable" time="0.182" classname="ApiSeoBriefsKeywordPlacementsPlacementIdDeleteKeywordPlacement"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / {document_id} / competitor_analysis / Get competitor analysis for a document" id="83266a67-15a8-4341-bfd8-3fbd879d517a" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="3" errors="0" time="0.177">
+    <testcase name="Status code is 200 OK" time="0.177" classname="ApiSeoBriefsDocumentIdCompetitorAnalysisGetCompetitorAnalysisForADocument">
+      <failure type="AssertionFailure" message="expected 401 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {document_id} / competitor_analysis / Get competitor analysis for a document.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 401 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 401 to equal 200
+   at Object.eval sandbox-script.js:1:111).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response contains display flag and competitor list" time="0.177" classname="ApiSeoBriefsDocumentIdCompetitorAnalysisGetCompetitorAnalysisForADocument">
+      <failure type="AssertionFailure" message="expected undefined to be a boolean">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {document_id} / competitor_analysis / Get competitor analysis for a document.]]>
+        <![CDATA[Test description: Response contains display flag and competitor list.]]>
+        <![CDATA[Error message: expected undefined to be a boolean.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to be a boolean
+   at Object.eval sandbox-script.js:2:111).]]>
+      </failure>
+    </testcase>
+    <testcase name="Competitor objects contain required SEO data" time="0.177" classname="ApiSeoBriefsDocumentIdCompetitorAnalysisGetCompetitorAnalysisForADocument">
+      <failure type="AssertionFailure" message="Cannot read properties of undefined (reading '0')">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / {document_id} / competitor_analysis / Get competitor analysis for a document.]]>
+        <![CDATA[Test description: Competitor objects contain required SEO data.]]>
+        <![CDATA[Error message: Cannot read properties of undefined (reading '0').]]>
+        <![CDATA[Stacktrace: TypeError: Cannot read properties of undefined (reading '0')
+   at Object.eval sandbox-script.js:3:111).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is stable for large payload" time="0.177" classname="ApiSeoBriefsDocumentIdCompetitorAnalysisGetCompetitorAnalysisForADocument"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / List briefs" id="b190e446-b616-40c7-b8b7-bc32a77bc3cd" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="2" errors="0" time="0.187">
+    <testcase name="Status code is 200 OK" time="0.187" classname="ApiSeoBriefsListBriefs"/>
+    <testcase name="Response contains an items array" time="0.187" classname="ApiSeoBriefsListBriefs">
+      <failure type="AssertionFailure" message="expected +0 to be at least 1">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / List briefs.]]>
+        <![CDATA[Test description: Response contains an items array.]]>
+        <![CDATA[Error message: expected +0 to be at least 1.]]>
+        <![CDATA[Stacktrace: AssertionError: expected +0 to be at least 1
+   at Object.eval sandbox-script.js:2:112).]]>
+      </failure>
+    </testcase>
+    <testcase name="Filtered by correct tenant and status" time="0.187" classname="ApiSeoBriefsListBriefs">
+      <failure type="AssertionFailure" message="Cannot read properties of undefined (reading 'tenant_id')">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / briefs / List briefs.]]>
+        <![CDATA[Test description: Filtered by correct tenant and status.]]>
+        <![CDATA[Error message: Cannot read properties of undefined (reading 'tenant_id').]]>
+        <![CDATA[Stacktrace: TypeError: Cannot read properties of undefined (reading 'tenant_id')
+   at Object.eval sandbox-script.js:3:112).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response received within acceptable limits" time="0.187" classname="ApiSeoBriefsListBriefs"/>
+  </testsuite>
+  <testsuite name="api / SEO / briefs / Create brief" id="a43a98d2-02d2-4bb9-ad8d-9cb9cc5a3b5b" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.177"/>
+  <testsuite name="api / SEO / projects / {project_id} / Get a project by ID" id="076b9c6f-c984-41ea-a8e6-e51648e95951" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.185">
+    <testcase name="Status code is 200 OK" time="0.185" classname="ApiSeoProjectsProjectIdGetAProjectById"/>
+    <testcase name="Retrieved core data for Project ID: 2" time="0.185" classname="ApiSeoProjectsProjectIdGetAProjectById"/>
+    <testcase name="Resource contains valid project schema (title, description, tenant_id)" time="0.185" classname="ApiSeoProjectsProjectIdGetAProjectById"/>
+    <testcase name="Fetch operation is highly efficient (&lt;800ms)" time="0.185" classname="ApiSeoProjectsProjectIdGetAProjectById"/>
+  </testsuite>
+  <testsuite name="api / SEO / projects / {project_id} / Update a project" id="50872f76-76de-43aa-9718-fbbebe0a77d6" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.190">
+    <testcase name="Status code is 200 OK" time="0.190" classname="ApiSeoProjectsProjectIdUpdateAProject"/>
+    <testcase name="Update confirmed for Project ID: 2" time="0.190" classname="ApiSeoProjectsProjectIdUpdateAProject"/>
+    <testcase name="Verified update: Field 'title' matches requested value" time="0.190" classname="ApiSeoProjectsProjectIdUpdateAProject"/>
+    <testcase name="Verified update: Field 'description' matches requested value" time="0.190" classname="ApiSeoProjectsProjectIdUpdateAProject"/>
+    <testcase name="Update operation is highly efficient (&lt;1s)" time="0.190" classname="ApiSeoProjectsProjectIdUpdateAProject"/>
+  </testsuite>
+  <testsuite name="api / SEO / projects / {project_id} / Delete a project" id="35b49049-6f9a-481d-bac9-cf2d1025a900" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.182">
+    <testcase name="Status code is 204 (Deleted) or 404 (Not Found)" time="0.182" classname="ApiSeoProjectsProjectIdDeleteAProject"/>
+    <testcase name="Project ID: 21 was not found (Already deleted)" time="0.182" classname="ApiSeoProjectsProjectIdDeleteAProject"/>
+    <testcase name="Deletion operation is highly efficient (&lt;800ms)" time="0.182" classname="ApiSeoProjectsProjectIdDeleteAProject"/>
+  </testsuite>
+  <testsuite name="api / SEO / projects / List projects with filtering and pagination" id="6e20cfa9-1055-4277-b3aa-f91917c7f632" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.188">
+    <testcase name="Status code is 200 OK" time="0.188" classname="ApiSeoProjectsListProjectsWithFilteringAndPagination"/>
+    <testcase name="Response contains standard pagination schema (items, skip, limit, total)" time="0.188" classname="ApiSeoProjectsListProjectsWithFilteringAndPagination"/>
+    <testcase name="Response pagination matches the requested query parameters" time="0.188" classname="ApiSeoProjectsListProjectsWithFilteringAndPagination"/>
+    <testcase name="Data array integrity aligns perfectly with total count and limits" time="0.188" classname="ApiSeoProjectsListProjectsWithFilteringAndPagination"/>
+    <testcase name="List fetch operation is highly efficient (&lt;800ms)" time="0.188" classname="ApiSeoProjectsListProjectsWithFilteringAndPagination"/>
+  </testsuite>
+  <testsuite name="api / SEO / projects / Create a new project" id="25d83e4a-39fd-4996-82a3-36bddca51657" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.187"/>
+  <testsuite name="api / SEO / projects / Creat pj-max string" id="61935d42-3c80-4c59-93b5-27720d2b6539" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.189"/>
+  <testsuite name="api / SEO / projects / Creat pj-min string" id="43dc7941-d8e0-4319-a7d3-44143a8d210b" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.191"/>
+  <testsuite name="api / SEO / documents / {document_id} / keyword_analysis / preview / Preview keyword analysis with custom weights" id="45796cf2-288f-4b88-b467-199dac2c45ca" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.185">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.185" classname="ApiSeoDocumentsDocumentIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomWeights"/>
+    <testcase name="Document ID: 314 was not found" time="0.185" classname="ApiSeoDocumentsDocumentIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomWeights">
+      <failure type="AssertionFailure" message="expected 'Document not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / keyword_analysis / preview / Preview keyword analysis with custom weights.]]>
+        <![CDATA[Test description: Document ID: 314 was not found.]]>
+        <![CDATA[Error message: expected 'Document not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:121).]]>
+      </failure>
+    </testcase>
+    <testcase name="Preview generation operation is efficient (&lt;1500ms)" time="0.185" classname="ApiSeoDocumentsDocumentIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomWeights"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / keyword_analysis / Get keyword analysis for document" id="58088cbe-5f87-4c17-bc5b-b147dbf81be1" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.184">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.184" classname="ApiSeoDocumentsDocumentIdKeywordAnalysisGetKeywordAnalysisForDocument"/>
+    <testcase name="Keyword Analysis for Document ID: 4075 was not found" time="0.184" classname="ApiSeoDocumentsDocumentIdKeywordAnalysisGetKeywordAnalysisForDocument">
+      <failure type="AssertionFailure" message="expected 'Document not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / keyword_analysis / Get keyword analysis for document.]]>
+        <![CDATA[Test description: Keyword Analysis for Document ID: 4075 was not found.]]>
+        <![CDATA[Error message: expected 'Document not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:122).]]>
+      </failure>
+    </testcase>
+    <testcase name="Fetch operation is highly efficient (&lt;1000ms)" time="0.184" classname="ApiSeoDocumentsDocumentIdKeywordAnalysisGetKeywordAnalysisForDocument"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / add_keywords / Add keywords to document" id="8ebfe5b5-6d6a-4eb7-80a4-a907b99f337c" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="1" errors="0" time="0.175">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.175" classname="ApiSeoDocumentsDocumentIdAddKeywordsAddKeywordsToDocument">
+      <failure type="AssertionFailure" message="expected 401 to be one of [ 200, 404 ]">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / add_keywords / Add keywords to document.]]>
+        <![CDATA[Test description: Status code is 200 (Success) or 404 (Not Found).]]>
+        <![CDATA[Error message: expected 401 to be one of [ 200, 404 ].]]>
+        <![CDATA[Stacktrace: AssertionError: expected 401 to be one of [ 200, 404 ]
+   at Object.eval sandbox-script.js:1:123).]]>
+      </failure>
+    </testcase>
+    <testcase name="Update operation is efficient (&lt;1500ms)" time="0.175" classname="ApiSeoDocumentsDocumentIdAddKeywordsAddKeywordsToDocument"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / get_keywords_by_ids / Get keywords by IDs for document" id="e9bf0155-47e3-432c-8d59-b4f00272cad3" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.183">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.183" classname="ApiSeoDocumentsDocumentIdGetKeywordsByIdsGetKeywordsByIDsForDocument"/>
+    <testcase name="Document ID: 314 was not found" time="0.183" classname="ApiSeoDocumentsDocumentIdGetKeywordsByIdsGetKeywordsByIDsForDocument">
+      <failure type="AssertionFailure" message="expected 'Document not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / get_keywords_by_ids / Get keywords by IDs for document.]]>
+        <![CDATA[Test description: Document ID: 314 was not found.]]>
+        <![CDATA[Error message: expected 'Document not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:124).]]>
+      </failure>
+    </testcase>
+    <testcase name="Data fetch operation is efficient (&lt;1000ms)" time="0.183" classname="ApiSeoDocumentsDocumentIdGetKeywordsByIdsGetKeywordsByIDsForDocument"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / metadata / Get document metadata" id="81b22623-ac43-4643-b444-e67a622f1332" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.185">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.185" classname="ApiSeoDocumentsDocumentIdMetadataGetDocumentMetadata"/>
+    <testcase name="Document ID: unknown_id was not found" time="0.185" classname="ApiSeoDocumentsDocumentIdMetadataGetDocumentMetadata">
+      <failure type="AssertionFailure" message="expected 'Document not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / metadata / Get document metadata.]]>
+        <![CDATA[Test description: Document ID: unknown_id was not found.]]>
+        <![CDATA[Error message: expected 'Document not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:125).]]>
+      </failure>
+    </testcase>
+    <testcase name="Data fetch operation is efficient (&lt;1000ms)" time="0.185" classname="ApiSeoDocumentsDocumentIdMetadataGetDocumentMetadata"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / metadata / Update document metadata" id="5250a39f-a1ce-4eb8-ab2c-7d4066fea827" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="1" errors="0" time="0.176">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.176" classname="ApiSeoDocumentsDocumentIdMetadataUpdateDocumentMetadata">
+      <failure type="AssertionFailure" message="expected 401 to be one of [ 200, 404 ]">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / metadata / Update document metadata.]]>
+        <![CDATA[Test description: Status code is 200 (Success) or 404 (Not Found).]]>
+        <![CDATA[Error message: expected 401 to be one of [ 200, 404 ].]]>
+        <![CDATA[Stacktrace: AssertionError: expected 401 to be one of [ 200, 404 ]
+   at Object.eval sandbox-script.js:1:126).]]>
+      </failure>
+    </testcase>
+    <testcase name="Data fetch operation is efficient (&lt;1000ms)" time="0.176" classname="ApiSeoDocumentsDocumentIdMetadataUpdateDocumentMetadata"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / competitor_analysis / Get competitor analysis for document" id="1d454300-6382-41af-bf65-24a6ae6013da" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.182">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.182" classname="ApiSeoDocumentsDocumentIdCompetitorAnalysisGetCompetitorAnalysisForDocument"/>
+    <testcase name="Document ID: unknown_id was not found" time="0.182" classname="ApiSeoDocumentsDocumentIdCompetitorAnalysisGetCompetitorAnalysisForDocument">
+      <failure type="AssertionFailure" message="expected 'Document not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / competitor_analysis / Get competitor analysis for document.]]>
+        <![CDATA[Test description: Document ID: unknown_id was not found.]]>
+        <![CDATA[Error message: expected 'Document not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:127).]]>
+      </failure>
+    </testcase>
+    <testcase name="Data fetch operation is efficient (&lt;1000ms)" time="0.182" classname="ApiSeoDocumentsDocumentIdCompetitorAnalysisGetCompetitorAnalysisForDocument"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / Get document by ID" id="7988c96b-f057-4939-85ed-a014bfa700b8" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.185">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.185" classname="ApiSeoDocumentsDocumentIdGetDocumentById"/>
+    <testcase name="Document ID: 314 was not found" time="0.185" classname="ApiSeoDocumentsDocumentIdGetDocumentById">
+      <failure type="AssertionFailure" message="expected 'Document not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / Get document by ID.]]>
+        <![CDATA[Test description: Document ID: 314 was not found.]]>
+        <![CDATA[Error message: expected 'Document not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:128).]]>
+      </failure>
+    </testcase>
+    <testcase name="Fetch operation is highly efficient (&lt;900ms)" time="0.185" classname="ApiSeoDocumentsDocumentIdGetDocumentById"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / Delete document" id="bd03c16f-584f-4058-be38-0a94f07ded2b" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.183">
+    <testcase name="Status code is 204 (Deleted) or 404 (Not Found)" time="0.183" classname="ApiSeoDocumentsDocumentIdDeleteDocument"/>
+    <testcase name="Document ID: 9976 was not found (Already deleted)" time="0.183" classname="ApiSeoDocumentsDocumentIdDeleteDocument"/>
+    <testcase name="Deletion operation is highly efficient (&lt;800ms)" time="0.183" classname="ApiSeoDocumentsDocumentIdDeleteDocument"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / {document_id} / Update document" id="30578bf1-9c34-44ee-a79b-9aa2c2cf1658" timestamp="2026-04-01T20:23:16.702Z" tests="7" failures="1" errors="0" time="0.184">
+    <testcase name="Status code is 200 OK" time="0.184" classname="ApiSeoDocumentsDocumentIdUpdateDocument">
+      <failure type="AssertionFailure" message="expected 404 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / documents / {document_id} / Update document.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 404 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 200
+   at Object.eval sandbox-script.js:1:130).]]>
+      </failure>
+    </testcase>
+    <testcase name="Update confirmed for Document ID: 314" time="0.184" classname="ApiSeoDocumentsDocumentIdUpdateDocument"/>
+    <testcase name="Verified update: Field 'project_id' matches requested value" time="0.184" classname="ApiSeoDocumentsDocumentIdUpdateDocument"/>
+    <testcase name="Verified update: Field 'title' matches requested value" time="0.184" classname="ApiSeoDocumentsDocumentIdUpdateDocument"/>
+    <testcase name="Verified update: Field 'description' matches requested value" time="0.184" classname="ApiSeoDocumentsDocumentIdUpdateDocument"/>
+    <testcase name="Verified update: Field 'status' matches requested value" time="0.184" classname="ApiSeoDocumentsDocumentIdUpdateDocument"/>
+    <testcase name="Update operation is highly efficient (&lt;1200ms)" time="0.184" classname="ApiSeoDocumentsDocumentIdUpdateDocument"/>
+  </testsuite>
+  <testsuite name="api / SEO / documents / List documents" id="a0d4daa0-f1c7-4d87-b1ff-63fa4be0c612" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.198">
+    <testcase name="Status code is 200 OK" time="0.198" classname="ApiSeoDocumentsListDocuments"/>
+    <testcase name="Response contains standard document pagination schema" time="0.198" classname="ApiSeoDocumentsListDocuments"/>
+    <testcase name="Response pagination matches the requested query parameters" time="0.198" classname="ApiSeoDocumentsListDocuments"/>
+    <testcase name="Document array integrity aligns perfectly with total count and limits" time="0.198" classname="ApiSeoDocumentsListDocuments"/>
+    <testcase name="Document list fetch is highly efficient (&lt;1000ms)" time="0.198" classname="ApiSeoDocumentsListDocuments"/>
+  </testsuite>
+  <testsuite name="api / SEO / document-questions / {document_question_id} / Get document question by ID" id="3e932081-2887-40a7-bcb0-cb1e414f06ef" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.181">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.181" classname="ApiSeoDocumentQuestionsDocumentQuestionIdGetDocumentQuestionById"/>
+    <testcase name="Document Question ID: 36 was not found" time="0.181" classname="ApiSeoDocumentQuestionsDocumentQuestionIdGetDocumentQuestionById">
+      <failure type="AssertionFailure" message="expected 'Document question not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / document-questions / {document_question_id} / Get document question by ID.]]>
+        <![CDATA[Test description: Document Question ID: 36 was not found.]]>
+        <![CDATA[Error message: expected 'Document question not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document question not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:132).]]>
+      </failure>
+    </testcase>
+    <testcase name="Fetch operation is highly efficient (&lt;800ms)" time="0.181" classname="ApiSeoDocumentQuestionsDocumentQuestionIdGetDocumentQuestionById"/>
+  </testsuite>
+  <testsuite name="api / SEO / document-questions / {document_question_id} / Update document question" id="f9ee83d4-42b8-407a-8a16-032374d37368" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="1" errors="0" time="0.173">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.173" classname="ApiSeoDocumentQuestionsDocumentQuestionIdUpdateDocumentQuestion">
+      <failure type="AssertionFailure" message="expected 401 to be one of [ 200, 404 ]">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / document-questions / {document_question_id} / Update document question.]]>
+        <![CDATA[Test description: Status code is 200 (Success) or 404 (Not Found).]]>
+        <![CDATA[Error message: expected 401 to be one of [ 200, 404 ].]]>
+        <![CDATA[Stacktrace: AssertionError: expected 401 to be one of [ 200, 404 ]
+   at Object.eval sandbox-script.js:1:133).]]>
+      </failure>
+    </testcase>
+    <testcase name="Fetch operation is highly efficient (&lt;800ms)" time="0.173" classname="ApiSeoDocumentQuestionsDocumentQuestionIdUpdateDocumentQuestion"/>
+  </testsuite>
+  <testsuite name="api / SEO / document-questions / {document_question_id} / Delete document question" id="8f4c81b3-fe3d-4ca1-8230-9a137320a21b" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.181">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.181" classname="ApiSeoDocumentQuestionsDocumentQuestionIdDeleteDocumentQuestion"/>
+    <testcase name="Document Question ID: 314 was not found" time="0.181" classname="ApiSeoDocumentQuestionsDocumentQuestionIdDeleteDocumentQuestion">
+      <failure type="AssertionFailure" message="expected 'Document question not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / document-questions / {document_question_id} / Delete document question.]]>
+        <![CDATA[Test description: Document Question ID: 314 was not found.]]>
+        <![CDATA[Error message: expected 'Document question not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document question not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:134).]]>
+      </failure>
+    </testcase>
+    <testcase name="Fetch operation is highly efficient (&lt;800ms)" time="0.181" classname="ApiSeoDocumentQuestionsDocumentQuestionIdDeleteDocumentQuestion"/>
+  </testsuite>
+  <testsuite name="api / SEO / document-questions / {document_id} / batch / Batch update document questions" id="8069478a-033f-4c0b-9ee9-d499594e1d20" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.189">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.189" classname="ApiSeoDocumentQuestionsDocumentIdBatchBatchUpdateDocumentQuestions"/>
+    <testcase name="Document Question ID: 36 was not found" time="0.189" classname="ApiSeoDocumentQuestionsDocumentIdBatchBatchUpdateDocumentQuestions">
+      <failure type="AssertionFailure" message="expected 'Document question not found' to include 'Not Found'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / document-questions / {document_id} / batch / Batch update document questions.]]>
+        <![CDATA[Test description: Document Question ID: 36 was not found.]]>
+        <![CDATA[Error message: expected 'Document question not found' to include 'Not Found'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 'Document question not found' to include 'Not Found'
+   at Object.eval sandbox-script.js:2:135).]]>
+      </failure>
+    </testcase>
+    <testcase name="Fetch operation is highly efficient (&lt;800ms)" time="0.189" classname="ApiSeoDocumentQuestionsDocumentIdBatchBatchUpdateDocumentQuestions"/>
+  </testsuite>
+  <testsuite name="api / SEO / document-questions / List document questions" id="cff3e46d-5594-45fe-90cf-27006785f04c" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.194">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.194" classname="ApiSeoDocumentQuestionsListDocumentQuestions"/>
+    <testcase name="Retrieved data for Document Question ID: undefined" time="0.194" classname="ApiSeoDocumentQuestionsListDocumentQuestions"/>
+    <testcase name="Fetch operation is highly efficient (&lt;800ms)" time="0.194" classname="ApiSeoDocumentQuestionsListDocumentQuestions"/>
+  </testsuite>
+  <testsuite name="api / SEO / keywords / statuses / Get statuses of brief keywords in bulk" id="4358fa15-596f-4ea9-afc0-3b6756a18f87" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.192">
+    <testcase name="Status code is 200 OK" time="0.192" classname="ApiSeoKeywordsStatusesGetStatusesOfBriefKeywordsInBulk"/>
+    <testcase name="Response is a JSON object (status map)" time="0.192" classname="ApiSeoKeywordsStatusesGetStatusesOfBriefKeywordsInBulk"/>
+    <testcase name="If statuses are returned, they map strictly to the requested IDs" time="0.192" classname="ApiSeoKeywordsStatusesGetStatusesOfBriefKeywordsInBulk"/>
+    <testcase name="Bulk fetch operation is efficient (&lt;1200ms)" time="0.192" classname="ApiSeoKeywordsStatusesGetStatusesOfBriefKeywordsInBulk"/>
+  </testsuite>
+  <testsuite name="api / SEO / keywords / {brief_keyword_id} / Get a brief keyword by ID" id="e4d16ea2-50fd-4fb8-98db-6306e99fa5b4" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.189">
+    <testcase name="Status code is 200 (Success) or 404 (Not Found)" time="0.189" classname="ApiSeoKeywordsBriefKeywordIdGetABriefKeywordById"/>
+    <testcase name="Retrieved data for Brief Keyword ID: 12541" time="0.189" classname="ApiSeoKeywordsBriefKeywordIdGetABriefKeywordById"/>
+    <testcase name="Resource contains valid brief-keyword schema, tolerating nulls" time="0.189" classname="ApiSeoKeywordsBriefKeywordIdGetABriefKeywordById"/>
+    <testcase name="Fetch operation is highly efficient (&lt;800ms)" time="0.189" classname="ApiSeoKeywordsBriefKeywordIdGetABriefKeywordById"/>
+  </testsuite>
+  <testsuite name="api / SEO / keywords / {brief_keyword_id} / Update a brief keyword" id="6887a73c-8f02-47c7-9349-b54ce01117df" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.186"/>
+  <testsuite name="api / SEO / keywords / {brief_keyword_id} / Delete a brief keyword" id="3559e94e-b642-4557-a01f-eead86fcefba" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.176"/>
+  <testsuite name="api / SEO / keywords / {brief_id} / batch / Batch update brief keywords" id="3b52ae05-71fe-4dcb-9f1d-47cf234c8168" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.183"/>
+  <testsuite name="api / SEO / keywords / List keywords for a brief" id="55746f56-90d9-49da-b41d-65bb4e63c064" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.202">
+    <testcase name="Status code is 200 OK" time="0.202" classname="ApiSeoKeywordsListKeywordsForABrief"/>
+    <testcase name="Response contains a valid 'items' array" time="0.202" classname="ApiSeoKeywordsListKeywordsForABrief"/>
+    <testcase name="Response pagination matches query parameters (if echoed by server)" time="0.202" classname="ApiSeoKeywordsListKeywordsForABrief"/>
+    <testcase name="Keyword objects contain valid schema, tolerating missing or null fields" time="0.202" classname="ApiSeoKeywordsListKeywordsForABrief"/>
+    <testcase name="Large list fetch operation is efficient (&lt;1500ms)" time="0.202" classname="ApiSeoKeywordsListKeywordsForABrief"/>
+  </testsuite>
+  <testsuite name="api / SEO / tenants / {tenant_id} / Get a tenant by ID" id="e4c741d6-92e7-4c38-98df-fdd2649f05d5" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.187">
+    <testcase name="Status code is 200 OK" time="0.187" classname="ApiSeoTenantsTenantIdGetATenantById"/>
+    <testcase name="Returned ID matches the requested Tenant ID" time="0.187" classname="ApiSeoTenantsTenantIdGetATenantById"/>
+    <testcase name="Tenant fields contain valid text data" time="0.187" classname="ApiSeoTenantsTenantIdGetATenantById"/>
+    <testcase name="Fields have correct data types" time="0.187" classname="ApiSeoTenantsTenantIdGetATenantById"/>
+    <testcase name="Response time is within limits (&lt;800ms)" time="0.187" classname="ApiSeoTenantsTenantIdGetATenantById"/>
+  </testsuite>
+  <testsuite name="api / SEO / tenants / {tenant_id} / Update a tenant" id="696000cb-52cc-4084-b278-15037105ebaa" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="4" errors="0" time="0.185">
+    <testcase name="Status code is 200 OK" time="0.185" classname="ApiSeoTenantsTenantIdUpdateATenant">
+      <failure type="AssertionFailure" message="expected 404 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / {tenant_id} / Update a tenant.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 404 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 200
+   at Object.eval sandbox-script.js:1:144).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response matches updated request data" time="0.185" classname="ApiSeoTenantsTenantIdUpdateATenant">
+      <failure type="AssertionFailure" message="expected undefined to equal 'string rename'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / {tenant_id} / Update a tenant.]]>
+        <![CDATA[Test description: Response matches updated request data.]]>
+        <![CDATA[Error message: expected undefined to equal 'string rename'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to equal 'string rename'
+   at Object.eval sandbox-script.js:2:144).]]>
+      </failure>
+    </testcase>
+    <testcase name="Tenant ID remains consistent during update" time="0.185" classname="ApiSeoTenantsTenantIdUpdateATenant">
+      <failure type="AssertionFailure" message="Cannot read properties of undefined (reading 'toString')">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / {tenant_id} / Update a tenant.]]>
+        <![CDATA[Test description: Tenant ID remains consistent during update.]]>
+        <![CDATA[Error message: Cannot read properties of undefined (reading 'toString').]]>
+        <![CDATA[Stacktrace: TypeError: Cannot read properties of undefined (reading 'toString')
+   at Object.eval sandbox-script.js:3:144).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response includes necessary metadata" time="0.185" classname="ApiSeoTenantsTenantIdUpdateATenant">
+      <failure type="AssertionFailure" message="expected { detail: 'Tenant not found' } to have property 'id'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / {tenant_id} / Update a tenant.]]>
+        <![CDATA[Test description: Response includes necessary metadata.]]>
+        <![CDATA[Error message: expected { detail: 'Tenant not found' } to have property 'id'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected { detail: 'Tenant not found' } to have property 'id'
+   at Object.eval sandbox-script.js:4:144).]]>
+      </failure>
+    </testcase>
+    <testcase name="Update operation is efficient (&lt;800ms)" time="0.185" classname="ApiSeoTenantsTenantIdUpdateATenant"/>
+  </testsuite>
+  <testsuite name="api / SEO / tenants / {tenant_id} / Delete a tenant" id="3d703ef8-9f0b-4ecf-b822-2f7bba4b5ba7" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="1" errors="0" time="0.181">
+    <testcase name="Status code is 204 or 404" time="0.181" classname="ApiSeoTenantsTenantIdDeleteATenant">
+      <failure type="AssertionFailure" message="expected 400 to be one of [ 204, 404 ]">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / {tenant_id} / Delete a tenant.]]>
+        <![CDATA[Test description: Status code is 204 or 404.]]>
+        <![CDATA[Error message: expected 400 to be one of [ 204, 404 ].]]>
+        <![CDATA[Stacktrace: AssertionError: expected 400 to be one of [ 204, 404 ]
+   at Object.eval sandbox-script.js:1:145).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request completed within acceptable time" time="0.181" classname="ApiSeoTenantsTenantIdDeleteATenant"/>
+  </testsuite>
+  <testsuite name="api / SEO / tenants / List all tenants" id="424ca700-ef6f-4413-b4aa-fa69140d01a6" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.185">
+    <testcase name="Status code is 200 OK" time="0.185" classname="ApiSeoTenantsListAllTenants"/>
+    <testcase name="Response is a valid Array of Tenants" time="0.185" classname="ApiSeoTenantsListAllTenants"/>
+    <testcase name="Tenant objects contain required fields" time="0.185" classname="ApiSeoTenantsListAllTenants"/>
+    <testcase name="Verify specific Tenant data" time="0.185" classname="ApiSeoTenantsListAllTenants"/>
+    <testcase name="Tenant list fetch is efficient (&lt;1000ms)" time="0.185" classname="ApiSeoTenantsListAllTenants"/>
+  </testsuite>
+  <testsuite name="api / SEO / tenants / Create a new tenant" id="3b967a4d-fc89-43fc-9dbf-c163b01d11e6" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="3" errors="0" time="0.182">
+    <testcase name="Status code is 201 Created" time="0.182" classname="ApiSeoTenantsCreateANewTenant">
+      <failure type="AssertionFailure" message="expected 400 to equal 201">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / Create a new tenant.]]>
+        <![CDATA[Test description: Status code is 201 Created.]]>
+        <![CDATA[Error message: expected 400 to equal 201.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 400 to equal 201
+   at Object.eval sandbox-script.js:1:147).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response contains tenant ID and metadata" time="0.182" classname="ApiSeoTenantsCreateANewTenant">
+      <failure type="AssertionFailure" message="expected { Object (detail) } to have property 'id'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / Create a new tenant.]]>
+        <![CDATA[Test description: Response contains tenant ID and metadata.]]>
+        <![CDATA[Error message: expected { Object (detail) } to have property 'id'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected { Object (detail) } to have property 'id'
+   at Object.eval sandbox-script.js:2:147).]]>
+      </failure>
+    </testcase>
+    <testcase name="Data Check: Name and Domain match request" time="0.182" classname="ApiSeoTenantsCreateANewTenant">
+      <failure type="AssertionFailure" message="expected undefined to equal 'Allianz Spain'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / tenants / Create a new tenant.]]>
+        <![CDATA[Test description: Data Check: Name and Domain match request.]]>
+        <![CDATA[Error message: expected undefined to equal 'Allianz Spain'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to equal 'Allianz Spain'
+   at Object.eval sandbox-script.js:3:147).]]>
+      </failure>
+    </testcase>
+    <testcase name="Creation is efficient (&lt;1000ms)" time="0.182" classname="ApiSeoTenantsCreateANewTenant"/>
+  </testsuite>
+  <testsuite name="api / SEO / tenant-users / List tenants for the current user" id="95ceb0b1-51d0-496f-a269-edfae27392d0" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.184"/>
+  <testsuite name="api / SEO / tenant-users / Associate a user with a tenant" id="288ecba1-afb3-4cfe-aaec-687d3b0364ed" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.184">
+    <testcase name="Status code is 201 or 400" time="0.184" classname="ApiSeoTenantUsersAssociateAUserWithATenant"/>
+    <testcase name="Correct error handling: User already associated" time="0.184" classname="ApiSeoTenantUsersAssociateAUserWithATenant"/>
+    <testcase name="Response time is within limits (&lt;800ms)" time="0.184" classname="ApiSeoTenantUsersAssociateAUserWithATenant"/>
+  </testsuite>
+  <testsuite name="api / SEO / tracked-pages / {page_id} / ai_insights / Update AI insights for a tracked page" id="5e73539b-b9cd-40bc-84e0-db87ff36be65" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.189"/>
+  <testsuite name="api / SEO / tracked-pages / {page_id} / ai_insights / Get AI insights for a tracked page" id="e6850160-dc33-4fb3-a513-269df3431352" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.188"/>
+  <testsuite name="api / SEO / tracked-pages / {page_id} / Get a tracked page by ID" id="ecda34ed-8d86-40cf-b8b7-50da02fcf330" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.186">
+    <testcase name="Status code is 200 or 404" time="0.186" classname="ApiSeoTrackedPagesPageIdGetATrackedPageById"/>
+    <testcase name="Correct 404 error message returned" time="0.186" classname="ApiSeoTrackedPagesPageIdGetATrackedPageById"/>
+    <testcase name="Response time is efficient (&lt;700ms)" time="0.186" classname="ApiSeoTrackedPagesPageIdGetATrackedPageById"/>
+  </testsuite>
+  <testsuite name="api / SEO / tracked-pages / {page_id} / Update a tracked page" id="9c84a84e-6950-4c48-8b86-1f1054de8573" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.188">
+    <testcase name="Status code is 200 or 404" time="0.188" classname="ApiSeoTrackedPagesPageIdUpdateATrackedPage"/>
+    <testcase name="Correct 404 error message returned" time="0.188" classname="ApiSeoTrackedPagesPageIdUpdateATrackedPage"/>
+    <testcase name="Response time is efficient (&lt;700ms)" time="0.188" classname="ApiSeoTrackedPagesPageIdUpdateATrackedPage"/>
+  </testsuite>
+  <testsuite name="api / SEO / tracked-pages / {page_id} / Delete a tracked page" id="ecccc9e5-d52f-47a8-8ca0-f0b7027c47ab" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.184">
+    <testcase name="Status code is 200 or 404" time="0.184" classname="ApiSeoTrackedPagesPageIdDeleteATrackedPage"/>
+    <testcase name="Correct 404 error message returned" time="0.184" classname="ApiSeoTrackedPagesPageIdDeleteATrackedPage"/>
+    <testcase name="Response time is efficient (&lt;700ms)" time="0.184" classname="ApiSeoTrackedPagesPageIdDeleteATrackedPage"/>
+  </testsuite>
+  <testsuite name="api / SEO / tracked-pages / tracked_pages / {page_id} / snapshots / Create a page snapshot" id="4e1a7180-c104-4fc8-b46a-cd41446cd325" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.185">
+    <testcase name="Status code is 201 or 404" time="0.185" classname="ApiSeoTrackedPagesTrackedPagesPageIdSnapshotsCreateAPageSnapshot"/>
+    <testcase name="Correct error handling for missing page" time="0.185" classname="ApiSeoTrackedPagesTrackedPagesPageIdSnapshotsCreateAPageSnapshot"/>
+    <testcase name="Response time is within limits (&lt;500ms)" time="0.185" classname="ApiSeoTrackedPagesTrackedPagesPageIdSnapshotsCreateAPageSnapshot"/>
+  </testsuite>
+  <testsuite name="api / SEO / tracked-pages / tracked_pages / {page_id} / List tracked pages for a tenant" id="b8e16cab-a703-4ff4-b44a-6402180df2d7" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.187">
+    <testcase name="Status code is 200 or 404" time="0.187" classname="ApiSeoTrackedPagesTrackedPagesPageIdListTrackedPagesForATenant"/>
+    <testcase name="Response is a valid array of tracked pages" time="0.187" classname="ApiSeoTrackedPagesTrackedPagesPageIdListTrackedPagesForATenant"/>
+    <testcase name="Data integrity check for first item" time="0.187" classname="ApiSeoTrackedPagesTrackedPagesPageIdListTrackedPagesForATenant"/>
+    <testcase name="Response time is stable (&lt;1000ms)" time="0.187" classname="ApiSeoTrackedPagesTrackedPagesPageIdListTrackedPagesForATenant"/>
+  </testsuite>
+  <testsuite name="api / SEO / tracked-pages / tracked_pages / {page_id} / Create a new tracked page" id="71e6b800-11bf-4ae3-9deb-785900223f0a" timestamp="2026-04-01T20:23:16.702Z" tests="2" failures="0" errors="0" time="0.184">
+    <testcase name="Status code is 201 or 403" time="0.184" classname="ApiSeoTrackedPagesTrackedPagesPageIdCreateANewTrackedPage"/>
+    <testcase name="Response time is efficient (&lt;700ms)" time="0.184" classname="ApiSeoTrackedPagesTrackedPagesPageIdCreateANewTrackedPage"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / keyword_analysis / preview / Preview keyword analysis with custom scoring weights" id="8e23358a-b0a1-49e2-831e-90ac400342a5" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="1" errors="0" time="0.212">
+    <testcase name="Status code is 200 or 404" time="0.212" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomScoringWeights"/>
+    <testcase name="Response is a valid keyword array" time="0.212" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomScoringWeights">
+      <failure type="AssertionFailure" message="expected { …(7) } to be an array">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / keyword_analysis / preview / Preview keyword analysis with custom scoring weights.]]>
+        <![CDATA[Test description: Response is a valid keyword array.]]>
+        <![CDATA[Error message: expected { …(7) } to be an array.]]>
+        <![CDATA[Stacktrace: AssertionError: expected { …(7) } to be an array
+   at Object.eval sandbox-script.js:2:158).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is stable (&lt;1000ms)" time="0.212" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisPreviewPreviewKeywordAnalysisWithCustomScoringWeights"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / keyword_analysis / Get keyword analysis results" id="b05006ad-f84d-434e-bb40-a953037fe390" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.203">
+    <testcase name="Status code is 200 OK" time="0.203" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisGetKeywordAnalysisResults"/>
+    <testcase name="Analysis ID is present in the response" time="0.203" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisGetKeywordAnalysisResults"/>
+    <testcase name="Response contains analysis data" time="0.203" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisGetKeywordAnalysisResults"/>
+    <testcase name="Data types are valid" time="0.203" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisGetKeywordAnalysisResults"/>
+    <testcase name="Response time is stable (&lt;3500ms)" time="0.203" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdKeywordAnalysisGetKeywordAnalysisResults"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / add_keywords / Add keywords to a keyword analysis" id="464a54c9-b9d3-4b03-9019-a58e8403f1ae" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="2" errors="0" time="0.195">
+    <testcase name="Status code is 200, 204, or 404" time="0.195" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdAddKeywordsAddKeywordsToAKeywordAnalysis">
+      <failure type="AssertionFailure" message="expected 500 to be one of [ 200, 204, 404 ]">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / add_keywords / Add keywords to a keyword analysis.]]>
+        <![CDATA[Test description: Status code is 200, 204, or 404.]]>
+        <![CDATA[Error message: expected 500 to be one of [ 200, 204, 404 ].]]>
+        <![CDATA[Stacktrace: AssertionError: expected 500 to be one of [ 200, 204, 404 ]
+   at Object.eval sandbox-script.js:1:160).]]>
+      </failure>
+    </testcase>
+    <testcase name="Update Successful" time="0.195" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdAddKeywordsAddKeywordsToAKeywordAnalysis">
+      <failure type="AssertionFailure" message="expected { Object (detail) } to have property 'id'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / add_keywords / Add keywords to a keyword analysis.]]>
+        <![CDATA[Test description: Update Successful.]]>
+        <![CDATA[Error message: expected { Object (detail) } to have property 'id'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected { Object (detail) } to have property 'id'
+   at Object.eval sandbox-script.js:2:160).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response time is efficient (&lt;600ms)" time="0.195" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdAddKeywordsAddKeywordsToAKeywordAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / get_keywords_by_ids / Get keywords by their IDs" id="79d00443-a6b9-480b-b716-0e3e31bf3138" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.190">
+    <testcase name="Status code is 200 (Ready) or 404 (Still Processing)" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetKeywordsByIdsGetKeywordsByTheirIDs"/>
+    <testcase name="Keywords found: Response is an array" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetKeywordsByIdsGetKeywordsByTheirIDs"/>
+    <testcase name="Data integrity: Keyword belongs to correct Analysis ID" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetKeywordsByIdsGetKeywordsByTheirIDs"/>
+    <testcase name="Response time is healthy (&lt;600ms)" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetKeywordsByIdsGetKeywordsByTheirIDs"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / metadata / Get keyword analysis metadata" id="440faf02-1ef0-4a94-86af-0e049c751cab" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="1" errors="0" time="0.186">
+    <testcase name="Status code is 200 (Ready) or 404 (Still Processing)" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataGetKeywordAnalysisMetadata"/>
+    <testcase name="Data is ready: Response is an array of keywords" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataGetKeywordAnalysisMetadata">
+      <failure type="AssertionFailure" message="expected { key_0: false, key_1: 322, …(15) } to be an array">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / metadata / Get keyword analysis metadata.]]>
+        <![CDATA[Test description: Data is ready: Response is an array of keywords.]]>
+        <![CDATA[Error message: expected { key_0: false, key_1: 322, …(15) } to be an array.]]>
+        <![CDATA[Stacktrace: AssertionError: expected { key_0: false, key_1: 322, …(15) } to be an array
+   at Object.eval sandbox-script.js:2:162).]]>
+      </failure>
+    </testcase>
+    <testcase name="Verify keyword association" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataGetKeywordAnalysisMetadata"/>
+    <testcase name="Response time is reasonable (&lt;800ms)" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataGetKeywordAnalysisMetadata"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / metadata / Update keyword analysis metadata" id="1f57d8e4-554c-40b0-bc08-69065e136c97" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="1" errors="0" time="0.201">
+    <testcase name="Status code is 200 (Ready) or 404 (Still Processing)" time="0.201" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataUpdateKeywordAnalysisMetadata"/>
+    <testcase name="Data is ready: Response is an array of keywords" time="0.201" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataUpdateKeywordAnalysisMetadata">
+      <failure type="AssertionFailure" message="expected { key_0: false, key_1: 322, …(14) } to be an array">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / metadata / Update keyword analysis metadata.]]>
+        <![CDATA[Test description: Data is ready: Response is an array of keywords.]]>
+        <![CDATA[Error message: expected { key_0: false, key_1: 322, …(14) } to be an array.]]>
+        <![CDATA[Stacktrace: AssertionError: expected { key_0: false, key_1: 322, …(14) } to be an array
+   at Object.eval sandbox-script.js:2:163).]]>
+      </failure>
+    </testcase>
+    <testcase name="Verify keyword association" time="0.201" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataUpdateKeywordAnalysisMetadata"/>
+    <testcase name="Response time is reasonable (&lt;800ms)" time="0.201" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdMetadataUpdateKeywordAnalysisMetadata"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / serp / Get SERP results for a keyword analysis" id="5b5e69e8-82eb-451e-b262-128e68c8bccc" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="20.216">
+    <testcase name="Status code is 200 OK" time="20.216" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSerpGetSerpResultsForAKeywordAnalysis"/>
+    <testcase name="Response contains an items array with SEO data" time="20.216" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSerpGetSerpResultsForAKeywordAnalysis"/>
+    <testcase name="SERP results are linked to a valid query ID" time="20.216" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSerpGetSerpResultsForAKeywordAnalysis"/>
+    <testcase name="Response time is acceptable for large data sets (&lt;1s)" time="20.216" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSerpGetSerpResultsForAKeywordAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / select_competitors / Select competitors from SERP results" id="402b785d-b83b-466e-af5f-061942091ac8" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.190">
+    <testcase name="Status code is 200 OK" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+    <testcase name="Response contains required selection fields" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+    <testcase name="Message correctly reports number of competitors" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+    <testcase name="Competitor IDs should be numbers if present" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+    <testcase name="Response time is within acceptable limits (&lt;800ms)" time="0.190" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / process / Start processing a keyword analysis" id="66ec6998-d582-4dfe-bb34-11496d5c742f" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="3" errors="0" time="0.195">
+    <testcase name="Status code is 202 Accepted" time="0.195" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessStartProcessingAKeywordAnalysis">
+      <failure type="AssertionFailure" message="expected 500 to equal 202">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / process / Start processing a keyword analysis.]]>
+        <![CDATA[Test description: Status code is 202 Accepted.]]>
+        <![CDATA[Error message: expected 500 to equal 202.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 500 to equal 202
+   at Object.eval sandbox-script.js:1:166).]]>
+      </failure>
+    </testcase>
+    <testcase name="Background job successfully initiated" time="0.195" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessStartProcessingAKeywordAnalysis">
+      <failure type="AssertionFailure" message="the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / process / Start processing a keyword analysis.]]>
+        <![CDATA[Test description: Background job successfully initiated.]]>
+        <![CDATA[Error message: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string.]]>
+        <![CDATA[Stacktrace: AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+   at Object.eval sandbox-script.js:2:166).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response links to correct document ID" time="0.195" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessStartProcessingAKeywordAnalysis">
+      <failure type="AssertionFailure" message="the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / process / Start processing a keyword analysis.]]>
+        <![CDATA[Test description: Response links to correct document ID.]]>
+        <![CDATA[Error message: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string.]]>
+        <![CDATA[Stacktrace: AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+   at Object.eval sandbox-script.js:3:166).]]>
+      </failure>
+    </testcase>
+    <testcase name="Request accepted within limits (&lt;1000ms)" time="0.195" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessStartProcessingAKeywordAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / processing-status / Get keyword analysis processing status" id="9c5e7461-9a23-4b07-8dfe-4e23672fb63c" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="3" errors="0" time="0.183">
+    <testcase name="Status code is 200 OK" time="0.183" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessingStatusGetKeywordAnalysisProcessingStatus">
+      <failure type="AssertionFailure" message="expected 404 to equal 200">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / processing-status / Get keyword analysis processing status.]]>
+        <![CDATA[Test description: Status code is 200 OK.]]>
+        <![CDATA[Error message: expected 404 to equal 200.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 404 to equal 200
+   at Object.eval sandbox-script.js:1:167).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response links to the correct document ID" time="0.183" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessingStatusGetKeywordAnalysisProcessingStatus">
+      <failure type="AssertionFailure" message="expected undefined to equal 333">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / processing-status / Get keyword analysis processing status.]]>
+        <![CDATA[Test description: Response links to the correct document ID.]]>
+        <![CDATA[Error message: expected undefined to equal 333.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to equal 333
+   at Object.eval sandbox-script.js:2:167).]]>
+      </failure>
+    </testcase>
+    <testcase name="Response contains valid processing tracking fields" time="0.183" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessingStatusGetKeywordAnalysisProcessingStatus">
+      <failure type="AssertionFailure" message="expected undefined to be a string">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 4d9f9aae-6cc0-48e0-aba7-4833e292a378.]]>
+        <![CDATA[Collection name: AZ Features SaaS.]]>
+        <![CDATA[Request name: api / SEO / keyword-analyses / {keyword_analysis_id} / processing-status / Get keyword analysis processing status.]]>
+        <![CDATA[Test description: Response contains valid processing tracking fields.]]>
+        <![CDATA[Error message: expected undefined to be a string.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to be a string
+   at Object.eval sandbox-script.js:3:167).]]>
+      </failure>
+    </testcase>
+    <testcase name="Log warning if process hasn't started" time="0.183" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessingStatusGetKeywordAnalysisProcessingStatus"/>
+    <testcase name="Response time is within limits (&lt;700ms)" time="0.183" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdProcessingStatusGetKeywordAnalysisProcessingStatus"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / Get a keyword analysis by ID" id="584127bc-745d-4088-b95c-61aa32ce5768" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.186">
+    <testcase name="Status code is 200 OK" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetAKeywordAnalysisById"/>
+    <testcase name="Returned ID matches the requested path variable" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetAKeywordAnalysisById"/>
+    <testcase name="Response contains required keyword analysis fields" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetAKeywordAnalysisById"/>
+    <testcase name="Fields have correct data types" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetAKeywordAnalysisById"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.186" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdGetAKeywordAnalysisById"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / Update a keyword analysis" id="88142bc8-64c9-4006-82ee-ac061f8c0f6e" timestamp="2026-04-01T20:23:16.702Z" tests="5" failures="0" errors="0" time="0.199">
+    <testcase name="Status code is 200 OK" time="0.199" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdUpdateAKeywordAnalysis"/>
+    <testcase name="Response title and description match the update request" time="0.199" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdUpdateAKeywordAnalysis"/>
+    <testcase name="ID remains consistent after update" time="0.199" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdUpdateAKeywordAnalysis"/>
+    <testcase name="Response maintains required structure" time="0.199" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdUpdateAKeywordAnalysis"/>
+    <testcase name="Update processed quickly (&lt;800ms)" time="0.199" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdUpdateAKeywordAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / Delete a keyword analysis" id="f57ab628-514a-4e84-95c7-dd3d0c63dfa1" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.183"/>
+  <testsuite name="api / SEO / keyword-analyses / {keyword_analysis_id} / Create a new keyword analysis" id="8019b21a-0684-47a2-8ed6-ff513d29fe30" timestamp="2026-04-01T20:23:16.702Z" tests="4" failures="0" errors="0" time="0.197">
+    <testcase name="Status code is 201 Created" time="0.197" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdCreateANewKeywordAnalysis"/>
+    <testcase name="Response matches critical request data" time="0.197" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdCreateANewKeywordAnalysis"/>
+    <testcase name="Response contains required database fields" time="0.197" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdCreateANewKeywordAnalysis"/>
+    <testcase name="Response time is within limits (&lt;1000ms)" time="0.197" classname="ApiSeoKeywordAnalysesKeywordAnalysisIdCreateANewKeywordAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / serp / Get SERP results for a competitor analysis" id="e23d0e52-11c8-4269-8304-0d031a56fa69" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.181">
+    <testcase name="Status code is 200 or 404" time="0.181" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdSerpGetSerpResultsForACompetitorAnalysis"/>
+    <testcase name="Error Handled: Resource not found" time="0.181" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdSerpGetSerpResultsForACompetitorAnalysis"/>
+    <testcase name="Response time is within acceptable limits (&lt;800ms)" time="0.181" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdSerpGetSerpResultsForACompetitorAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / select_competitors / Select competitors from SERP results" id="ec09be2c-563d-41a3-a8bc-c225fbf69a4a" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.181">
+    <testcase name="Status code is 200, 201, or 404" time="0.181" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+    <testcase name="Error Handled: Competitor Analysis ID not found" time="0.181" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+    <testcase name="Response time is within acceptable limits (&lt;1000ms)" time="0.181" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdSelectCompetitorsSelectCompetitorsFromSerpResults"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / process / Start processing a competitor analysis" id="758e0b30-a0bc-4ef1-b58e-5c5e53f6af3e" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.186">
+    <testcase name="Status code is 200 or 404" time="0.186" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdProcessStartProcessingACompetitorAnalysis"/>
+    <testcase name="Error Handled: Competitor Analysis not found" time="0.186" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdProcessStartProcessingACompetitorAnalysis"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.186" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdProcessStartProcessingACompetitorAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / processing-status / Get competitor analysis processing status" id="095c4c35-3242-4597-b8f9-fb9d24084de4" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.180">
+    <testcase name="Status code is 200 or 404" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdProcessingStatusGetCompetitorAnalysisProcessingStatus"/>
+    <testcase name="Error Handled: Competitor Analysis not found" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdProcessingStatusGetCompetitorAnalysisProcessingStatus"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdProcessingStatusGetCompetitorAnalysisProcessingStatus"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / competitor_analysis / Get competitor analysis results" id="e1488440-a3a1-4a66-91a2-2b70cdfd7e6e" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.179">
+    <testcase name="Status code is 200 or 404" time="0.179" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisGetCompetitorAnalysisResults"/>
+    <testcase name="Error Handled: Competitor Analysis not found" time="0.179" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisGetCompetitorAnalysisResults"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.179" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisGetCompetitorAnalysisResults"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / competitor_analysis / Get a competitor analysis by ID" id="03d27a9b-e992-477b-a595-b0547465a1c7" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.180">
+    <testcase name="Status code is 200 or 404" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisGetACompetitorAnalysisById"/>
+    <testcase name="Error Handled: Competitor Analysis not found" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisGetACompetitorAnalysisById"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisGetACompetitorAnalysisById"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / competitor_analysis / Update a competitor analysis" id="c9049542-2fee-4017-a091-a3ae0fc26b1e" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.179">
+    <testcase name="Status code is 200 or 500" time="0.179" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisUpdateACompetitorAnalysis"/>
+    <testcase name="Handled Error: Server reports missing resource" time="0.179" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisUpdateACompetitorAnalysis"/>
+    <testcase name="Response time is within acceptable limits (&lt;1000ms)" time="0.179" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisUpdateACompetitorAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / competitor_analysis / Delete a competitor analysis" id="a96038c8-fe7b-475c-8f3d-c95f34ce28e8" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.180">
+    <testcase name="Status code is 204 or 500" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisDeleteACompetitorAnalysis"/>
+    <testcase name="Handled Error: Server confirms resource not found" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisDeleteACompetitorAnalysis"/>
+    <testcase name="Response time is within limits (&lt;800ms)" time="0.180" classname="ApiSeoCompetitorAnalysesCompetitorAnalysisIdCompetitorAnalysisDeleteACompetitorAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / competitor-analyses / {competitor_analysis_id} / competitor_analysis / Create a new competitor analysis" id="874d76e6-0d44-4cd8-b48f-7dc25c86b05f" timestamp="2026-04-01T20:23:16.702Z" tests="0" failures="0" errors="0" time="0.183"/>
+  <testsuite name="api / SEO / question-analyses / {question_analysis_id} / process / Process question analysis" id="8571f971-628f-4f3e-b3f1-fb1bb2a56766" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.181">
+    <testcase name="Status code is 200, 201, or 404" time="0.181" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessProcessQuestionAnalysis"/>
+    <testcase name="Error Handled: Endpoint or Resource Not Found" time="0.181" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessProcessQuestionAnalysis"/>
+    <testcase name="Response time is within acceptable limits (&lt;1000ms)" time="0.181" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessProcessQuestionAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / question-analyses / {question_analysis_id} / processing-status / Get question analysis processing status" id="148609c2-f837-4b62-ac34-310d16bdd75d" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.181">
+    <testcase name="Status code is 200 or 404" time="0.181" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusGetQuestionAnalysisProcessingStatus"/>
+    <testcase name="Correct error message for missing resource" time="0.181" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusGetQuestionAnalysisProcessingStatus"/>
+    <testcase name="Response time is efficient (&lt;900ms)" time="0.181" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusGetQuestionAnalysisProcessingStatus"/>
+  </testsuite>
+  <testsuite name="api / SEO / question-analyses / {question_analysis_id} / processing-status / Get question analysis by ID" id="3dd989c6-831e-4fa3-b7a8-8008170c7001" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.178">
+    <testcase name="Status code is 200 or 404" time="0.178" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusGetQuestionAnalysisById"/>
+    <testcase name="Correct error message for missing resource" time="0.178" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusGetQuestionAnalysisById"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.178" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusGetQuestionAnalysisById"/>
+  </testsuite>
+  <testsuite name="api / SEO / question-analyses / {question_analysis_id} / processing-status / Update question analysis" id="73db0a9f-a466-4746-a6ca-dabb047b3852" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.193">
+    <testcase name="Status code is 200 or 404" time="0.193" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusUpdateQuestionAnalysis"/>
+    <testcase name="Correct error message for missing resource" time="0.193" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusUpdateQuestionAnalysis"/>
+    <testcase name="Response time is efficient (&lt;800ms)" time="0.193" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusUpdateQuestionAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / question-analyses / {question_analysis_id} / processing-status / Delete question analysis" id="cd7a66d5-0353-4cff-addb-343a25901a31" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.180">
+    <testcase name="Status code is 204 or 404" time="0.180" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusDeleteQuestionAnalysis"/>
+    <testcase name="Resource Absence Confirmed" time="0.180" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusDeleteQuestionAnalysis"/>
+    <testcase name="Response time is within limits (&lt;800ms)" time="0.180" classname="ApiSeoQuestionAnalysesQuestionAnalysisIdProcessingStatusDeleteQuestionAnalysis"/>
+  </testsuite>
+  <testsuite name="api / SEO / question-analyses / Create question analysis" id="8dc170f7-3089-4852-9e4c-cedd03601b6b" timestamp="2026-04-01T20:23:16.702Z" tests="3" failures="0" errors="0" time="0.195">
+    <testcase name="Status code is 201 or 404" time="0.195" classname="ApiSeoQuestionAnalysesCreateQuestionAnalysis"/>
+    <testcase name="Successful Creation: Data matches request" time="0.195" classname="ApiSeoQuestionAnalysesCreateQuestionAnalysis"/>
+    <testcase name="Response time is within limits (&lt;1000ms)" time="0.195" classname="ApiSeoQuestionAnalysesCreateQuestionAnalysis"/>
+  </testsuite>
+</testsuites>

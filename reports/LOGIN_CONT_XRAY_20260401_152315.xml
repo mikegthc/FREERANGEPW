@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Login Brief Seo - Flow" tests="6" time="2.380">
+  <testsuite name="1. Authentication / POST - OAuth2 Token Login" id="c152a695-e5f2-439c-a525-193c7cc52629" timestamp="2026-04-01T20:26:37.809Z" tests="0" failures="0" errors="0" time="1.357"/>
+  <testsuite name="2. Tenants / GET - List Tenants" id="050a2c71-309b-4397-92b9-487d23b70133" timestamp="2026-04-01T20:26:37.809Z" tests="0" failures="0" errors="0" time="0.191"/>
+  <testsuite name="3. Brief Management / POST - Create Brief" id="c6e48a60-0be4-4800-9532-8c719f105e61" timestamp="2026-04-01T20:26:37.809Z" tests="0" failures="0" errors="0" time="0.182"/>
+  <testsuite name="3. Brief Management / POST - Process Brief" id="9fe20fc8-9e68-4182-8ef1-f8c944f5dcbc" timestamp="2026-04-01T20:26:37.809Z" tests="0" failures="0" errors="0" time="0.207"/>
+  <testsuite name="4. Brief Status &amp; Overview / GET - Brief Processing Status" id="1933648c-4b67-4ce0-84db-5f6311f0179e" timestamp="2026-04-01T20:26:37.809Z" tests="0" failures="0" errors="0" time="0.222"/>
+  <testsuite name="4. Brief Status &amp; Overview / GET - Brief Overview" id="fb6e2792-701b-4bdb-8d74-66252acf2ac9" timestamp="2026-04-01T20:26:37.809Z" tests="0" failures="0" errors="0" time="0.221"/>
+</testsuites>

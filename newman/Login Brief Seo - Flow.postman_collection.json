@@ -16,11 +16,32 @@
 						{
 							"listen": "test",
 							"script": {
-								"type": "text/javascript",
 								"exec": [
-									"var jsonData = pm.response.json();",
-									"pm.collectionVariables.set(\"access_token\", jsonData.access_token);"
-								]
+									"// 1. Check if the response was successful (200 OK)",
+									"if (pm.response.code === 200) {",
+									"    ",
+									"    // 2. Safely parse the JSON response",
+									"    var jsonData = pm.response.json();",
+									"    ",
+									"    // 3. Verify that 'access_token' exists in the response body",
+									"    if (jsonData.access_token) {",
+									"        // Save the token into your Environment variables",
+									"        pm.environment.set(\"access_token\", jsonData.access_token);",
+									"        ",
+									"        // Success message in the Postman Console (Alt + Ctrl + C)",
+									"        console.log(\"✅ Token successfully captured: \" + jsonData.access_token.substring(0, 10) + \"...\");",
+									"    } else {",
+									"        console.log(\"⚠️ Login successful, but 'access_token' was not found in the JSON.\");",
+									"    }",
+									"",
+									"} else {",
+									"    // If server fails (500, 401, ECONNREFUSED), log the error status",
+									"    console.log(\"❌ Login failed. Status code: \" + pm.response.code);",
+									"}"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
 							}
 						}
 					],
@@ -66,11 +87,27 @@
 						{
 							"listen": "test",
 							"script": {
-								"type": "text/javascript",
 								"exec": [
+									"// 1. Convertimos la respuesta a JSON",
 									"var jsonData = pm.response.json();",
-									"pm.collectionVariables.set(\"tenant_id\", jsonData[0].tenant_id);"
-								]
+									"",
+									"// 2. Verificamos que la lista no esté vacía",
+									"if (jsonData && jsonData.length > 0) {",
+									"    ",
+									"    // CORRECCIÓN: Usamos .id porque así viene en la API",
+									"    var capturedId = jsonData[0].id;",
+									"    ",
+									"    // 3. Lo guardamos en la variable de colección para que la use el \"POST - Create Brief\"",
+									"    pm.collectionVariables.set(\"tenant_id\", capturedId);",
+									"    ",
+									"    console.log(\"✅ Tenant ID capturado con éxito: \" + capturedId);",
+									"} else {",
+									"    pm.expect.fail(\"❌ La lista de Tenants está vacía. No se puede continuar el flujo.\");",
+									"}"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
 							}
 						}
 					],
@@ -108,11 +145,13 @@
 						{
 							"listen": "test",
 							"script": {
-								"type": "text/javascript",
 								"exec": [
 									"var jsonData = pm.response.json();",
 									"pm.collectionVariables.set(\"brief_id\", jsonData.id);"
-								]
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
 							}
 						}
 					],
@@ -130,7 +169,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"tenant_id\": \"{{tenant_id}}\"\n}"
+							"raw": "{\n  \"tenant_id\": {{tenant_id}},\n  \"brief_metadata\": {},\n  \"country\": \"de\",\n  \"display\": true,\n  \"focus_keyword\": \"best insurance plans\",\n  \"language\": \"de\",\n  \"title\": \"SEO Brief for Insurance Landing Page\",\n  \"url\": \"https://www.allianz.de/business/lkw-versicherung/\"\n}"
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/v1/seo/briefs",
